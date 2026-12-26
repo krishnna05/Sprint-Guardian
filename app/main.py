@@ -1,0 +1,21 @@
+from fastapi import FastAPI, HTTPException, Request
+from psycopg import Error
+
+from app.database import lifespan
+
+app = FastAPI(title="Sprint Guardian", lifespan=lifespan)
+
+
+@app.get("/health/live", tags=["Health"])
+async def live() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/health/ready", tags=["Health"])
+async def ready(request: Request) -> dict[str, str]:
+    try:
+        async with request.app.state.pool.connection() as connection:
+            await connection.execute("SELECT 1")
+    except Error as exc:
+        raise HTTPException(503, "Database unavailable") from exc
+    return {"status": "ready"}
