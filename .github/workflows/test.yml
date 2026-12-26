@@ -18,3 +18,4 @@ jobs:
       - run: python -m pytest -q
       - run: docker compose up --build --wait
       - run: curl --fail --retry 5 --retry-connrefused http://127.0.0.1:8000/health/ready
+      - run: docker compose exec -T api python - < tests/postgres_checks.py
