@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.vscode/
+*.log
+references/team-map.local.yaml
+automation/output/*
+!automation/output/.gitkeep
