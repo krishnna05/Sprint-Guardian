@@ -11,3 +11,7 @@ __pycache__/
 references/team-map.local.yaml
 automation/output/*
 !automation/output/.gitkeep
+venv/
+.idea/
+.DS_Store
+Thumbs.db
