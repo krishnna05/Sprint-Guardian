@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 
+from app.core.allocation import Plan, plan_sprint
 from app.core.ownership import Recommendation, recommend
 from app.integrations.jira import Issue, IssuePage, JiraReader, Scope
 from app.integrations.mock_jira import AS_OF, MockJira, demo_candidates
@@ -62,6 +63,15 @@ def suggest_owner(
         current_owner=issue.assignee_id,
         blocked=bool(issue.blocked_by),
     )
+
+
+@router.get("/balance")
+def balance(reader: Annotated[JiraReader, Depends(demo_reader)]) -> Plan:
+    """Preview the active sprint assuming all proposed transfers are approved."""
+    sprint = _snapshot(reader, "active")
+    history = _snapshot(reader, "closed")
+    return plan_sprint(sprint, demo_candidates(None, sprint, []),
+                       lambda issue: demo_candidates(issue, [], history))
 
 
 app = FastAPI(title="Sprint Guardian Offline Demo")

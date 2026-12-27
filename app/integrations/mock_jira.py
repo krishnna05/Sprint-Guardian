@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from random import Random
 
+from app.core.allocation import WIP
 from app.core.ownership import Candidate
 from app.integrations.jira import Issue, IssuePage, Scope
 
@@ -58,29 +59,29 @@ def _generate():
         )
 
 
-def demo_candidates(issue: Issue, sprint: list[Issue], history: list[Issue]) -> list[Candidate]:
-    """Five primary owners and five backups. History covers the previous sprint."""
+def demo_candidates(issue: Issue | None, sprint: list[Issue], history: list[Issue]) -> list[Candidate]:
+    """Pass None to include every issue in the starting workload."""
     candidates = []
     for index in range(10):
         account = f"demo-{index + 1:02}"
-        owns_area = COMPONENTS[index % len(COMPONENTS)] == issue.component
+        owns_area = issue is not None and COMPONENTS[index % len(COMPONENTS)] == issue.component
         assigned = [item for item in sprint
-                    if item.assignee_id == account and item.key != issue.key]
+                    if item.assignee_id == account and (issue is None or item.key != issue.key)]
         estimates = [item.story_points for item in assigned]
         candidates.append(Candidate(
             account_id=account,
             allowed=index != 9,
             available=index != 8,
-            wip=sum(item.status in {"In Progress", "In Review", "Testing"} for item in assigned),
+            wip=sum(item.status in WIP for item in assigned),
             wip_limit=4,
             assigned_points=None if None in estimates else sum(estimates),
             capacity=32,
             component=owns_area and index < 5,
             backup=owns_area and index >= 5,
             skill=owns_area,
-            recent_work=any(item.assignee_id == account and item.component == issue.component
+            recent_work=issue is not None and any(item.assignee_id == account and item.component == issue.component
                             and item.sprint_id == issue.sprint_id - 1 for item in history),
-            can_unblock=any(item.key == issue.blocked_by for item in assigned),
+            can_unblock=issue is not None and any(item.key == issue.blocked_by for item in assigned),
         ))
     return candidates
 
