@@ -2,8 +2,10 @@ from fastapi import FastAPI, HTTPException, Request
 from psycopg import Error
 
 from app.database import lifespan
+from app.demo import router as demo_router
 
 app = FastAPI(title="Sprint Guardian", lifespan=lifespan)
+app.include_router(demo_router)
 
 
 @app.get("/health/live", tags=["Health"])
