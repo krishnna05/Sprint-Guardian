@@ -8,6 +8,7 @@ from app.core.ownership import Candidate
 from app.integrations.jira import Issue, IssuePage, Scope
 
 AS_OF = datetime(2026, 6, 10, 12, tzinfo=UTC)
+SPRINT_END = AS_OF.date() + timedelta(days=2)
 COMPONENTS = ("Search", "Identity", "Billing", "Notifications", "Reporting")
 FEATURES = ("exports", "preferences", "filters", "history", "permissions",
             "webhooks", "imports", "templates", "alerts", "scheduled jobs")
@@ -56,6 +57,8 @@ def _generate():
             status=status, assignee_id=owner, story_points=points,
             updated_at=AS_OF - timedelta(days=age), scope=scope,
             sprint_id=sprint, blocked_by=blocker,
+            due_date=AS_OF.date() - timedelta(days=1) if index in {355, 366, 383} else None,
+            reopened=index in {380, 382},
         )
 
 

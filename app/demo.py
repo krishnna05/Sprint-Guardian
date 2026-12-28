@@ -7,9 +7,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 
 from app.core.allocation import Plan, plan_sprint
+from app.core.health import SprintHealth, inspect_sprint
 from app.core.ownership import Recommendation, recommend
 from app.integrations.jira import Issue, IssuePage, JiraReader, Scope
-from app.integrations.mock_jira import AS_OF, MockJira, demo_candidates
+from app.integrations.mock_jira import AS_OF, SPRINT_END, MockJira, demo_candidates
 
 router = APIRouter(prefix="/demo", tags=["Synthetic Jira"])
 
@@ -72,6 +73,18 @@ def balance(reader: Annotated[JiraReader, Depends(demo_reader)]) -> Plan:
     history = _snapshot(reader, "closed")
     return plan_sprint(sprint, demo_candidates(None, sprint, []),
                        lambda issue: demo_candidates(issue, [], history))
+
+
+@router.get("/sprint/health")
+def sprint_health(
+    reader: Annotated[JiraReader, Depends(demo_reader)],
+    stale_days: int = Query(3, ge=1, le=365),
+) -> SprintHealth:
+    """Synthetic snapshot. Average 100 per healthy or done issue, 50 per medium,
+    and 0 per high risk issue. Only the worst risk counts for each issue.
+    """
+    return inspect_sprint(_snapshot(reader, "active"), as_of=AS_OF,
+                          sprint_end=SPRINT_END, stale_days=stale_days)
 
 
 app = FastAPI(title="Sprint Guardian Offline Demo")

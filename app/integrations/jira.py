@@ -1,6 +1,6 @@
 """Normalized read contract shared by Jira sources."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -22,6 +22,8 @@ class Issue(BaseModel):
     scope: Scope
     sprint_id: int | None
     blocked_by: str | None
+    due_date: date | None = None
+    reopened: bool = False
 
 
 class IssuePage(BaseModel):
