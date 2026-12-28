@@ -9,6 +9,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+from psycopg import sql
 
 from app.migrate import migrate
 from app.core import orchestrator as workflow
@@ -106,6 +107,79 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done.attempts, 3)
         self.assertEqual(done, await workflow.resume(self.db, self.run_id))
         self.assertIsNone(await workflow.resume(self.db, uuid4()))
+
+
+class QueueTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        # Isolate queued runs from the real Compose worker.
+        self.schema = sql.Identifier("queue_test_" + uuid4().hex)
+        self.db, self.other = await asyncio.gather(self.connect(), self.connect())
+        await self.db.execute(sql.SQL("CREATE SCHEMA {}").format(self.schema))
+        self.addAsyncCleanup(self.cleanup_schema)
+        for db in (self.db, self.other):
+            await db.execute(sql.SQL("SET search_path TO {}").format(self.schema))
+        await self.db.execute("CREATE TABLE workflow_runs (LIKE public.workflow_runs INCLUDING ALL)")
+        self.key = uuid4()
+        self.snapshot = workflow.Snapshot(
+            as_of=AS_OF, sprint_end=SPRINT_END, sprint=_snapshot(demo_reader(), "active"),
+            history=_snapshot(demo_reader(), "closed"),
+        )
+        await workflow.create_run(self.db, self.key, self.snapshot, queued=True)
+
+    async def connect(self):
+        db = await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True)
+        self.addAsyncCleanup(db.close)
+        return db
+
+    async def cleanup_schema(self):
+        await self.db.close()
+        await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.workflow_runs").format(self.schema))
+        await self.other.execute(sql.SQL("DROP SCHEMA {}").format(self.schema))
+
+    async def make_due(self):
+        await self.db.execute("UPDATE workflow_runs SET next_attempt_at = now()")
+
+    async def test_worker_disconnect(self):
+        await workflow.create_run(self.db, self.key, self.snapshot, queued=True)
+        await self.db.execute("BEGIN")
+        await self.db.execute("SELECT id FROM workflow_runs FOR UPDATE")
+        self.assertFalse(await asyncio.wait_for(workflow.process_one(self.other), timeout=2))
+        await self.db.close()
+        self.assertTrue(await workflow.process_one(self.other))
+        self.assertTrue(await workflow.process_one(self.other))
+        self.assertFalse(await workflow.process_one(self.other))
+        run = await workflow.get_run(self.other, self.key)
+        self.assertEqual((run.status, run.attempts), ("completed", 2))
+        self.assertIsNone(run.next_attempt_at)
+
+    async def test_retry_from_checkpoint(self):
+        await workflow.process_one(self.db)
+        with self.assertLogs(workflow.logger, level="ERROR"):
+            with patch.object(workflow, "execute_step", side_effect=RuntimeError):
+                await workflow.process_one(self.db)
+        waiting = await workflow.get_run(self.db, self.key)
+        self.assertEqual((waiting.next_step, waiting.consecutive_failures), ("balance", 1))
+        self.assertFalse(await workflow.process_one(self.other))
+        self.assertEqual(await workflow.resume(self.other, self.key), waiting)
+        await self.make_due()
+        await workflow.process_one(self.other)
+        done = await workflow.get_run(self.db, self.key)
+        self.assertEqual(done.results.health, waiting.results.health)
+        self.assertEqual((done.status, done.attempts, done.consecutive_failures), ("completed", 3, 0))
+
+    async def test_retry_limit(self):
+        with self.assertLogs(workflow.logger, level="ERROR"):
+            with patch.object(workflow, "execute_step", side_effect=RuntimeError):
+                for attempt in range(3):
+                    await self.make_due()
+                    self.assertTrue(await workflow.process_one(self.db))
+                    run = await workflow.get_run(self.db, self.key)
+                    if attempt < 2:
+                        delay = (run.next_attempt_at - run.updated_at).total_seconds()
+                        self.assertAlmostEqual(delay, 2 ** (attempt + 1), delta=0.1)
+        self.assertEqual((run.status, run.consecutive_failures), ("failed", 3))
+        self.assertFalse(await workflow.process_one(self.db))
+        self.assertEqual((await workflow.resume(self.db, self.key)).status, "completed")
 
 
 if __name__ == "__main__":

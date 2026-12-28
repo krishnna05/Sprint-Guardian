@@ -17,6 +17,7 @@ from app.integrations.jira import Issue
 from app.integrations.mock_jira import demo_candidates
 
 logger = logging.getLogger(__name__)
+MAX_FAILURES = 3
 
 
 class Snapshot(BaseModel):
@@ -36,6 +37,8 @@ class Run(BaseModel):
     status: Literal["pending", "failed", "completed"]
     next_step: Literal["health", "balance"] | None
     attempts: int
+    next_attempt_at: datetime | None
+    consecutive_failures: int
     results: Results
     created_at: datetime
     updated_at: datetime
@@ -54,19 +57,22 @@ def execute_step(step: str, snapshot: Snapshot) -> Results:
     raise ValueError("Unknown workflow step")
 
 
-async def create_run(db: AsyncConnection, run_id: UUID, snapshot: Snapshot) -> None:
+async def create_run(db: AsyncConnection, run_id: UUID, snapshot: Snapshot,
+                     *, queued: bool = False) -> None:
     async with db.transaction():
         await db.execute("""
-            INSERT INTO workflow_runs (id, workflow, snapshot, next_step, status)
-            VALUES (%s, 'demo_sprint_v1', %s, 'health', 'pending')
+            INSERT INTO workflow_runs (id, workflow, snapshot, next_step, status, next_attempt_at)
+            VALUES (%s, 'demo_sprint_v1', %s, 'health', 'pending',
+                    CASE WHEN %s THEN now() END)
             ON CONFLICT (id) DO NOTHING
-        """, (run_id, Jsonb(snapshot.model_dump(mode="json"))))
+        """, (run_id, Jsonb(snapshot.model_dump(mode="json")), queued))
 
 
 async def get_run(db: AsyncConnection, run_id: UUID) -> Run | None:
     async with db.transaction(), db.cursor(row_factory=dict_row) as cursor:
         await cursor.execute("""
-            SELECT id, status, next_step, attempts, results, created_at, updated_at
+            SELECT id, status, next_step, attempts, results, created_at, updated_at,
+                   next_attempt_at, consecutive_failures
             FROM workflow_runs WHERE id = %s AND workflow = 'demo_sprint_v1'
         """, (run_id,))
         row = await cursor.fetchone()
@@ -79,30 +85,58 @@ async def advance(db: AsyncConnection, run_id: UUID) -> bool:
         cursor = await db.execute("""
             SELECT next_step, snapshot FROM workflow_runs
             WHERE id = %s AND workflow = 'demo_sprint_v1' AND status <> 'completed'
+              AND next_attempt_at IS NULL
             FOR UPDATE
         """, (run_id,))
         row = await cursor.fetchone()
         if not row:
             return False
-        step, data = row
-        try:
-            result = await run_in_threadpool(execute_step, step, Snapshot.model_validate(data))
-            output = result.model_dump(mode="json", exclude_unset=True)
-        except Exception:
-            logger.exception("Workflow %s failed at %s", run_id, step)
-            await db.execute("""
-                UPDATE workflow_runs SET status = 'failed', attempts = attempts + 1,
-                    updated_at = now() WHERE id = %s
-            """, (run_id,))
-            return False
+        return await _execute_locked(db, run_id, *row)
 
-        following = "balance" if step == "health" else None
+
+async def process_one(db: AsyncConnection) -> bool:
+    """Claim one short, local step until commit. Disconnect rolls back the claim."""
+    async with db.transaction():
+        cursor = await db.execute("""
+            SELECT id, next_step, snapshot, consecutive_failures FROM workflow_runs
+            WHERE workflow = 'demo_sprint_v1' AND next_attempt_at <= now()
+            ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+        """)
+        row = await cursor.fetchone()
+        if not row:
+            return False
+        await _execute_locked(db, *row)
+        return True
+
+
+async def _execute_locked(db: AsyncConnection, run_id: UUID, step: str, data: dict,
+                          failures: int | None = None) -> bool:
+    queued = failures is not None
+    try:
+        result = await run_in_threadpool(execute_step, step, Snapshot.model_validate(data))
+        output = result.model_dump(mode="json", exclude_unset=True)
+    except Exception:
+        logger.exception("Workflow %s failed at %s", run_id, step)
+        retry = queued and failures + 1 < MAX_FAILURES
+        delay = 2 ** (failures + 1) if retry else None
         await db.execute("""
-            UPDATE workflow_runs SET results = results || %s, next_step = %s,
-                status = %s, attempts = attempts + 1, updated_at = now()
-            WHERE id = %s
-        """, (Jsonb(output), following, "pending" if following else "completed", run_id))
-        return following is not None
+            UPDATE workflow_runs SET status = %s, attempts = attempts + 1,
+                consecutive_failures = consecutive_failures + 1,
+                next_attempt_at = clock_timestamp() + %s::integer * interval '1 second',
+                updated_at = clock_timestamp() WHERE id = %s
+        """, ("pending" if retry else "failed", delay, run_id))
+        return False
+
+    following = "balance" if step == "health" else None
+    await db.execute("""
+        UPDATE workflow_runs SET results = results || %s, next_step = %s,
+            status = %s, attempts = attempts + 1, updated_at = clock_timestamp(),
+            consecutive_failures = 0,
+            next_attempt_at = CASE WHEN %s THEN clock_timestamp() END
+        WHERE id = %s
+    """, (Jsonb(output), following, "pending" if following else "completed",
+          queued and following is not None, run_id))
+    return following is not None
 
 
 async def resume(db: AsyncConnection, run_id: UUID) -> Run | None:

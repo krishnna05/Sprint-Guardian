@@ -29,5 +29,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://guardian@db:5432/guardian
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      api:
+        condition: service_healthy
 volumes:
   postgres:
