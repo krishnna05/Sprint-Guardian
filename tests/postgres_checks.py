@@ -9,9 +9,12 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+from fastapi import HTTPException
 from psycopg import sql
 
 from app.migrate import migrate
+from app.reviewer import digest, SCOPE
+from app.reviews import Decision, authorize, record
 from app.core import orchestrator as workflow
 from app.demo import _snapshot, demo_reader
 from app.integrations.mock_jira import AS_OF, SPRINT_END
@@ -180,6 +183,61 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((run.status, run.consecutive_failures), ("failed", 3))
         self.assertFalse(await workflow.process_one(self.db))
         self.assertEqual((await workflow.resume(self.db, self.key)).status, "completed")
+
+
+class ReviewTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.db = await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"])
+        self.addAsyncCleanup(self.db.close)
+        self.addAsyncCleanup(self.db.rollback)
+        await self.db.execute("SELECT 1")  # Keep every fixture and decision inside one rollback.
+        self.key = uuid4()
+        self.token = str(uuid4())
+        self.actor = str(uuid4())
+        await self.db.execute("""
+            INSERT INTO review_credentials (token_digest, actor, role, project_scope, expires_at)
+            VALUES (%s, %s, 'approver', %s, now() + interval '1 hour')
+        """, (digest(self.token), self.actor, SCOPE))
+        await workflow.create_run(self.db, self.key, workflow.Snapshot(
+            as_of=AS_OF, sprint_end=SPRINT_END, sprint=_snapshot(demo_reader(), "active"),
+            history=_snapshot(demo_reader(), "closed"),
+        ))
+
+    async def test_permissions(self):
+        for role, scope, valid, status in [
+            ("viewer", SCOPE, True, 403), ("approver", "other:ENG", True, 403),
+            ("approver", SCOPE, False, 401),
+        ]:
+            await self.db.execute("""
+                UPDATE review_credentials SET role = %s, project_scope = %s,
+                    expires_at = CASE WHEN %s THEN now() + interval '1 hour' ELSE now() END
+                WHERE token_digest = %s
+            """, (role, scope, valid, digest(self.token)))
+            with self.assertRaises(HTTPException) as denied:
+                await authorize(self.db, self.token, write=True)
+            self.assertEqual(denied.exception.status_code, status)
+            if role == "viewer":
+                self.assertEqual(await authorize(self.db, self.token, write=False), self.actor)
+
+    async def test_bound_decisions(self):
+        run = await workflow.resume(self.db, self.key)
+        for move, outcome in zip(run.results.balance.moves, ("approved", "rejected")):
+            body = Decision(current_owner=move.current_owner, proposed_owner=move.proposed_owner,
+                            decision=outcome, reason="Synthetic review")
+            args = self.db, self.token, self.key, move.issue_key
+            with self.assertRaises(HTTPException) as mismatch:
+                await record(*args, body.model_copy(update={"proposed_owner": "other"}))
+            self.assertEqual(mismatch.exception.status_code, 409)
+            event = await record(*args, body)
+            self.assertEqual((event.actor, event.decision), (self.actor, outcome))
+            with self.assertRaises(HTTPException) as duplicate:
+                await record(*args, body)
+            self.assertEqual(duplicate.exception.status_code, 409)
+        for statement in ("UPDATE review_events SET reason = 'changed'", "DELETE FROM review_events"):
+            with self.assertRaises(psycopg.errors.RaiseException):
+                async with self.db.transaction():
+                    await self.db.execute(statement + " WHERE run_id = %s", (self.key,))
+        self.assertEqual(await workflow.get_run(self.db, self.key), run)
 
 
 if __name__ == "__main__":
