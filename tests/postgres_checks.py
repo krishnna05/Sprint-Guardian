@@ -9,10 +9,12 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+import httpx
 from fastapi import HTTPException
 from psycopg import sql
 
 from app.migrate import migrate
+from app.sync import synchronize
 from app.reviewer import digest, SCOPE
 from app.reviews import Decision, authorize, record
 from app.core import orchestrator as workflow
@@ -21,6 +23,36 @@ from app.integrations.mock_jira import AS_OF, SPRINT_END
 
 
 class MigrationTests(unittest.TestCase):
+    def test_sync_recovery(self):
+        migrate(self.db)
+        cloud = uuid4()
+        queries = []
+        responses = []
+
+        def handler(request):
+            queries.append(request.url.params["jql"])
+            return responses.pop(0)
+
+        def page(key, day, **extra):
+            fields = {"project": {"key": "ENG"}, "status": {"name": "Open"},
+                      "updated": f"2026-06-0{day}T00:00:00Z", "summary": f"Day {day}"}
+            return httpx.Response(200, json={"issues": [{"key": key, "fields": fields}], **extra})
+
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            responses.extend([page("ENG-1", 2, nextPageToken="more"), httpx.Response(403)])
+            with self.assertRaises(httpx.HTTPStatusError):
+                synchronize(self.db, client, cloud, "ENG")
+            self.assertIsNone(self.db.execute("SELECT * FROM jira_sync_state").fetchone())
+            self.assertEqual(self.db.execute("SELECT count(*) FROM issues").fetchone()[0], 1)
+            responses.extend([page("ENG-1", 1, nextPageToken="more"), page("ENG-2", 2)])
+            self.assertEqual(synchronize(self.db, client, cloud, "ENG"), 2)
+            self.assertNotIn("updated >=", queries[-1])
+            responses.append(page("ENG-2", 3))
+            synchronize(self.db, client, cloud, "ENG")
+            self.assertIn("updated >=", queries[-1])
+            rows = self.db.execute("SELECT summary FROM issues ORDER BY issue_key").fetchall()
+            self.assertEqual(rows, [("Day 2",), ("Day 3",)])
+
     def setUp(self):
         self.db = psycopg.connect(os.environ["DATABASE_URL"])
         self.addCleanup(self.db.close)

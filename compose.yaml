@@ -39,5 +39,20 @@ services:
     depends_on:
       api:
         condition: service_healthy
+  sync:
+    profiles: ["jira"]
+    build: .
+    command: ["python", "-m", "app.sync"]
+    environment:
+      DATABASE_URL: postgresql://guardian@db:5432/guardian
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      JIRA_CLOUD_ID: ${JIRA_CLOUD_ID:-}
+      JIRA_PROJECT_KEY: ${JIRA_PROJECT_KEY:-}
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      JIRA_POINTS_FIELD: ${JIRA_POINTS_FIELD:-}
+    depends_on:
+      api:
+        condition: service_healthy
 volumes:
   postgres:
