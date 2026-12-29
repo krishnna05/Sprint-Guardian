@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sprint Guardian</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script defer src="/assets/dashboard.js"></script>
+</head>
+<body>
+  <header><div class="wrap top">
+    <strong class="brand"><svg width="32" height="36" viewBox="0 0 32 36" aria-hidden="true">
+      <path fill="#087e72" d="M16 1 30 6v10q0 12-14 19Q2 28 2 16V6Z"/>
+      <path fill="none" stroke="white" stroke-width="2.6" d="M6 18h6l3-7 3 12 3-6h5"/>
+    </svg>Sprint Guardian</strong>
+    <nav aria-label="Dashboard">
+      <a href="#overview">Overview</a><a href="#risks">Risks</a>
+      <a href="#workload">Workload</a><a href="#reviews">Approvals</a>
+    </nav>
+    <span class="badge">Synthetic data</span>
+  </div></header>
+  <main class="wrap">
+    <div class="row heading">
+      <div><small id="context">ENGINEERING</small><h1>Sprint overview</h1></div>
+      <button id="refresh">↻ &nbsp; Refresh</button>
+    </div>
+    <p id="notice" role="status"></p>
+    <section id="overview" hidden>
+      <div id="metrics"></div>
+      <div class="charts">
+        <article><h2>Issue distribution</h2><div id="distribution"></div></article>
+        <article><div class="row"><h2>Delivery risks</h2><a href="#risks">Explore all →</a></div>
+          <div id="bars"></div><p>Issues can appear in multiple categories.</p>
+        </article>
+      </div>
+    </section>
+    <article id="risks" hidden>
+      <div class="row"><h2 id="riskTitle">Priority issues</h2>
+        <div class="row">
+          <input id="search" type="search" placeholder="Search issue or owner" aria-label="Search issue or owner">
+          <select id="severity" aria-label="Severity"><option value="">All severities</option>
+            <option value="high">High</option><option value="medium">Medium</option></select>
+          <select id="category" aria-label="Risk category"></select>
+        </div>
+      </div>
+      <div id="findings"></div>
+      <div class="row" id="pager"><button id="prev">Previous</button><span id="range"></span><button id="next">Next</button></div>
+    </article>
+    <article id="workload" hidden>
+      <h2>Team capacity</h2><p>Projected totals assume all proposed changes are accepted.</p>
+      <div id="capacity"></div><h2>Proposed changes</h2><div id="moves"></div>
+    </article>
+    <article id="reviews" hidden>
+      <h2>Assignment reviews</h2>
+      <p>Decisions are final for this saved demo run. They do not change Jira.</p>
+      <form id="openReview" class="row">
+        <input id="run" placeholder="Saved run UUID" aria-label="Saved run UUID" required>
+        <button type="button" id="create">Save demo run</button>
+        <input type="password" id="token" placeholder="Reviewer token" aria-label="Reviewer token" autocomplete="off">
+        <button class="primary">Open inbox</button><button type="button" id="clear">Sign out</button>
+      </form>
+      <p id="message" role="status"></p><div id="inbox"></div>
+    </article>
+    <footer>Engineering · Demo workspace <a href="/docs">API documentation ↗</a></footer>
+  </main>
+  <dialog id="confirm"><form id="decision">
+    <h2 id="proposal"></h2><p id="evidence"></p>
+    <label>Reason for decision<textarea id="reason" maxlength="500" required></textarea></label>
+    <div class="row"><button type="button" id="cancel">Cancel</button>
+      <button value="rejected" class="reject">Reject</button><button value="approved" class="primary">Approve</button></div>
+  </form></dialog>
+</body>
+</html>

@@ -3,3 +3,4 @@
 !app/
 !app/**/*.py
 !app/migrations/*.sql
+!app/dashboard/**

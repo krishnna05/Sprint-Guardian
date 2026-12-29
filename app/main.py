@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg import Error
 
 from app.database import lifespan
@@ -10,6 +14,16 @@ app = FastAPI(title="Sprint Guardian", lifespan=lifespan)
 app.include_router(demo_router)
 app.include_router(workflow_router)
 app.include_router(review_router)
+
+dashboard = Path(__file__).with_name("dashboard")
+app.mount("/assets", StaticFiles(directory=dashboard), name="assets")
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(dashboard / "index.html", headers={
+        "Content-Security-Policy": "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    })
 
 
 @app.get("/health/live", tags=["Health"])
