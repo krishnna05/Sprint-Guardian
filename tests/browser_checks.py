@@ -43,6 +43,22 @@ def check(page):
     expect(page.locator("#inbox")).to_contain_text("<b>Capacity checked</b>")
     page.locator("#clear").click()
     expect(page.locator("#inbox")).to_be_empty()
+    page.locator('nav a[href="#jira"]').click()
+    expect(page.locator("#metrics")).to_be_hidden()
+    expect(page.locator(".badge")).to_have_text("Synced Jira")
+    page.route("**/jira/project?*", lambda route: route.fulfill(json={
+        "project": "TEST", "synced_through": "2026-06-10T12:00:00Z",
+        "statuses": {"Open": 1}, "unassigned": 1, "matches": 1,
+        "issues": [{"issue_key": "TEST-1", "summary": "<i>Example</i>", "assigned": False,
+                    "story_points": None, "updated_at": "2026-06-10T12:00:00Z", "status": "Open"}],
+    }))
+    page.locator("#viewer").fill("test-only")
+    page.get_by_text("Open project").click()
+    expect(page.locator("#tickets")).to_contain_text("<i>Example</i>")
+    page.locator("#statusChart button").click()
+    expect(page.locator("#jiraStatus")).to_have_value("Open")
+    page.locator("#disconnect").click()
+    expect(page.locator("#tickets")).to_be_empty()
     assert not errors, errors
 
 

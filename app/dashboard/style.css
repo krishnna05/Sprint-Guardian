@@ -1,4 +1,11 @@
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+#statusChart{margin:20px 0}
+#statusChart .bar span:first-child{overflow-wrap:anywhere}
+#statusChart .bar b{width:55px}
+#filterJira{padding-top:16px;border-top:1px solid var(--line)}
+#jira label{font-weight:600}
+#viewer{margin:6px 0}
 :root{--ink:#182e40;--muted:#586e80;--line:#dce5ea;--green:#08796c;--red:#be4051;--gold:#a8630c}
 body{margin:0;background:#f4f7fa;color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
 .wrap{width:min(1180px,92%);margin:auto}

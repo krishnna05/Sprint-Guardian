@@ -16,6 +16,7 @@
     <nav aria-label="Dashboard">
       <a href="#overview">Overview</a><a href="#risks">Risks</a>
       <a href="#workload">Workload</a><a href="#reviews">Approvals</a>
+      <a href="#jira">Jira</a>
     </nav>
     <span class="badge">Synthetic data</span>
   </div></header>
@@ -61,7 +62,28 @@
       </form>
       <p id="message" role="status"></p><div id="inbox"></div>
     </article>
-    <footer>Engineering · Demo workspace <a href="/docs">API documentation ↗</a></footer>
+    <section id="jira" hidden>
+      <article>
+        <form id="connectJira" class="row">
+          <label>Project viewer token <input type="password" id="viewer" autocomplete="off" required></label>
+          <button class="primary">Open project</button>
+        </form>
+        <p id="jiraMessage" role="status"></p>
+        <div id="project" hidden>
+          <div class="row"><h2 id="projectKey"></h2><button id="disconnect">Sign out</button></div>
+          <p id="syncTime"></p>
+          <div id="statusChart"></div>
+          <form id="filterJira" class="row">
+            <input type="search" id="jiraSearch" maxlength="120" placeholder="Find an issue" aria-label="Issue key or summary">
+            <select id="jiraStatus" aria-label="Jira status"></select>
+            <button>Apply filters</button>
+          </form>
+          <div id="tickets"></div>
+          <div class="row"><button id="back">Previous</button><span id="count"></span><button id="forward">Next</button></div>
+        </div>
+      </article>
+    </section>
+    <footer><span id="workspace">Engineering · Demo workspace</span> <a href="/docs">API documentation ↗</a></footer>
   </main>
   <dialog id="confirm"><form id="decision">
     <h2 id="proposal"></h2><p id="evidence"></p>

@@ -70,9 +70,13 @@ def main():
             with psycopg.connect(os.environ["DATABASE_URL"]) as db:
                 count = synchronize(db, client, cloud, os.environ["JIRA_PROJECT_KEY"],
                                     os.getenv("JIRA_POINTS_FIELD", ""), args.full)
+                project_id = db.execute("""
+                    SELECT p.id FROM projects p JOIN organizations o ON o.id = p.organization_id
+                    WHERE o.jira_cloud_id = %s AND p.project_key = %s
+                """, (cloud, os.environ["JIRA_PROJECT_KEY"])).fetchone()[0]
     except httpx.HTTPStatusError as exc:
         raise SystemExit(f"Jira HTTP {exc.response.status_code}. Check access or retry later.") from None
-    print(f"Processed {count} Jira issues")
+    print(f"Processed {count} Jira issues for project {project_id}")
 
 
 if __name__ == "__main__":

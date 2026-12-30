@@ -15,6 +15,7 @@ from psycopg import sql
 
 from app.migrate import migrate
 from app.sync import synchronize
+from app.jira_dashboard import read_project
 from app.reviewer import digest, SCOPE
 from app.reviews import Decision, authorize, record
 from app.core import orchestrator as workflow
@@ -218,6 +219,34 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ReviewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_project_visibility(self):
+        with self.assertRaises(HTTPException) as denied:
+            await read_project(self.db, self.token)
+        self.assertEqual(denied.exception.status_code, 403)
+        for name in ("first", "other"):
+            cursor = await self.db.execute("""
+                WITH org AS (INSERT INTO organizations (name) VALUES (%s) RETURNING id)
+                INSERT INTO projects (organization_id, project_key)
+                SELECT id, 'ENG' FROM org RETURNING id
+            """, (name,))
+            project = (await cursor.fetchone())[0]
+            if name == "first":
+                await self.db.execute("""
+                    UPDATE review_credentials SET role='viewer', project_scope=%s WHERE token_digest=%s
+                """, (f"jira:{project}", digest(self.token)))
+                with self.assertRaises(HTTPException) as waiting:
+                    await read_project(self.db, self.token)
+                self.assertEqual(waiting.exception.status_code, 409)
+            await self.db.execute("INSERT INTO jira_sync_state VALUES (%s, now())", (project,))
+            await self.db.execute("""
+                INSERT INTO issues (project_id, issue_key, summary, status, updated_at)
+                VALUES (%s, 'ENG-1', %s, 'Open', now()), (%s, 'ENG-2', 'Test', 'Done', now())
+            """, (project, name, project))
+        result = await read_project(self.db, self.token, "FiRsT", "Open")
+        self.assertEqual(result.statuses, {"Open": 1, "Done": 1})
+        self.assertEqual((result.matches, result.issues[0].summary), (1, "first"))
+        self.assertEqual((await read_project(self.db, self.token, offset=2)).issues, [])
+
     async def asyncSetUp(self):
         self.db = await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"])
         self.addAsyncCleanup(self.db.close)

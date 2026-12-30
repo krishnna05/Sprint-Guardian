@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import os
 import secrets
+from uuid import UUID
 
 import psycopg
 
@@ -18,12 +19,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("actor")
     parser.add_argument("role", choices=["viewer", "approver", "revoke"])
+    parser.add_argument("--project-id", type=UUID, help="Synced project UUID for Jira dashboard access")
     args = parser.parse_args()
+    scope = SCOPE
     token = secrets.token_urlsafe(32)
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        if args.project_id:
+            if args.role == "approver":
+                parser.error("Synced Jira projects are read-only")
+            scope = f"jira:{args.project_id}"
+            if args.role == "viewer" and not db.execute(
+                "SELECT 1 FROM jira_sync_state WHERE project_id = %s", (args.project_id,)
+            ).fetchone():
+                parser.error("Project has no completed sync")
         if args.role == "revoke":
             db.execute("DELETE FROM review_credentials WHERE actor = %s AND project_scope = %s",
-                       (args.actor, SCOPE))
+                       (args.actor, scope))
             return
         db.execute("""
             INSERT INTO review_credentials (actor, project_scope, role, token_digest, expires_at)
@@ -31,7 +42,7 @@ def main() -> None:
             ON CONFLICT (actor, project_scope) DO UPDATE SET
                 role = excluded.role, token_digest = excluded.token_digest,
                 expires_at = excluded.expires_at
-        """, (args.actor, SCOPE, args.role, digest(token)))
+        """, (args.actor, scope, args.role, digest(token)))
     print(token)
 
 

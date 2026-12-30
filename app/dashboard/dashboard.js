@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const label = s => esc(s.replaceAll("_"," ").replace(/^./, c=>c.toUpperCase()));
-const titles = {overview:"Sprint overview", risks:"Delivery risks", workload:"Team workload", reviews:"Approval center"};
+const titles = {overview:"Sprint overview", risks:"Delivery risks", workload:"Team workload", reviews:"Approval center", jira:"Jira project"};
 let health, issues = {}, page = 0, view, busy = false;
 
 async function api(path, options = {}) {
@@ -18,7 +18,13 @@ function navigate() {
   document.querySelector("h1").textContent = titles[view];
   for (const key of Object.keys(titles)) $(key).hidden = key !== view;
   $("risks").hidden = !["overview","risks"].includes(view);
-  $("refresh").hidden = view === "reviews";
+  const jira = view === "jira";
+  $("refresh").hidden = view === "reviews" || jira;
+  $("notice").hidden = jira;
+  $("context").hidden = jira;
+  document.querySelector(".badge").textContent = jira ? "Synced Jira" : "Synthetic data";
+  $("workspace").textContent = jira ? "Jira · Read only" : "Engineering · Demo workspace";
+  if (!jira) disconnectJira();
   document.querySelectorAll("nav a").forEach(a => {
     if (a.hash === "#" + view) a.setAttribute("aria-current","page");
     else a.removeAttribute("aria-current");
@@ -233,6 +239,92 @@ $("decision").onsubmit = event=>{
     if (version === generation) await loadInbox(version);
   });
 };
+let viewer = "", requestId = 0, offset = 0, query = "", filter = "";
+const pageSize = 20;
+function disconnectJira() {
+  requestId++;
+  viewer = query = filter = $("viewer").value = $("jiraSearch").value = "";
+  offset = 0;
+  $("project").hidden = true;
+  $("connectJira").hidden = false;
+  for (const id of ["tickets","statusChart","projectKey","syncTime","count","jiraStatus"]) $(id).replaceChildren();
+  $("jiraMessage").textContent = "Use a dashboard viewer token. Keep your Atlassian API token in .env.";
+}
+
+async function loadProject() {
+  const id = ++requestId;
+  $("jiraMessage").textContent = "Reading synced issues…";
+  $("back").disabled = $("forward").disabled = true;
+  const params = new URLSearchParams({search:query,status:filter,offset,limit:pageSize});
+  try {
+    const response = await fetch("/jira/project?" + params, {
+      headers:{Authorization:"Bearer " + viewer},cache:"no-store",redirect:"error"
+    });
+    const data = await response.json();
+    if (id !== requestId) return;
+    if (!response.ok) throw Error(typeof data.detail === "string" ? data.detail : "Project unavailable");
+    $("connectJira").hidden = true;
+    $("project").hidden = false;
+    $("jiraMessage").textContent = "";
+    const totals = Object.entries(data.statuses);
+    const total = totals.reduce((n,entry)=>n+entry[1],0);
+    $("projectKey").textContent = data.project+" · "+total+" issues · "+data.unassigned+" unassigned";
+    $("syncTime").textContent = "Project-wide · Synced through "+new Date(data.synced_through).toLocaleString();
+    $("jiraStatus").replaceChildren(new Option("All statuses",""), ...totals.map(([s])=>new Option(s,s)));
+    $("jiraStatus").value = filter;
+    $("statusChart").replaceChildren(...totals.map(([status,n])=>{
+      const button = document.createElement("button");
+      button.className = "bar";
+      button.innerHTML = "<span></span><span><i></i></span><b></b>";
+      button.firstChild.textContent = status;
+      button.lastChild.textContent = n;
+      const bar = button.querySelector("i");
+      bar.style.background = "#08796c";
+      bar.style.width = (100*n/total)+"%";
+      button.onclick = ()=>{
+        $("jiraStatus").value = status;
+        $("filterJira").requestSubmit();
+      };
+      return button;
+    }));
+    $("tickets").replaceChildren(...data.issues.map(issue=>{
+      const row = document.createElement("div");
+      row.className = "entry";
+      const title = document.createElement("strong");
+      title.textContent = issue.issue_key+" · "+issue.summary;
+      const meta = document.createElement("p");
+      meta.textContent = [issue.status, issue.assigned?"Assigned":"Unassigned",
+        issue.story_points === null ? "Unestimated" : issue.story_points+" points",
+        new Date(issue.updated_at).toLocaleDateString()].join(" · ");
+      row.append(title,meta);
+      return row;
+    }));
+    $("count").textContent = data.issues.length ? (offset+1)+"–"+(offset+data.issues.length)+" of "+data.matches : "No matching issues";
+    $("back").disabled = offset === 0;
+    $("forward").disabled = offset+pageSize >= data.matches;
+  } catch (error) {
+    if (id !== requestId) return;
+    disconnectJira();
+    $("jiraMessage").textContent = error.message;
+  }
+}
+$("connectJira").onsubmit = event=>{
+  event.preventDefault();
+  viewer = $("viewer").value.trim();
+  $("viewer").value = "";
+  loadProject();
+};
+$("filterJira").onsubmit = event=>{
+  event.preventDefault();
+  filter = $("jiraStatus").value;
+  query = $("jiraSearch").value;
+  offset = 0;
+  loadProject();
+};
+$("back").onclick = ()=>{offset-=pageSize;loadProject();};
+$("forward").onclick = ()=>{offset+=pageSize;loadProject();};
+$("disconnect").onclick = disconnectJira;
+disconnectJira();
 window.onhashchange = navigate;
 navigate();
 refresh();
