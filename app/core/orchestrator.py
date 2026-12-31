@@ -1,6 +1,6 @@
 """Persist each read-only analysis and its transition in one transaction."""
 
-import logging
+from time import perf_counter
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -16,7 +16,8 @@ from app.core.health import SprintHealth, inspect_sprint
 from app.integrations.jira import Issue
 from app.integrations.mock_jira import demo_candidates
 
-logger = logging.getLogger(__name__)
+from app.telemetry import event, logger
+
 MAX_FAILURES = 3
 
 
@@ -112,11 +113,13 @@ async def process_one(db: AsyncConnection) -> bool:
 async def _execute_locked(db: AsyncConnection, run_id: UUID, step: str, data: dict,
                           failures: int | None = None) -> bool:
     queued = failures is not None
+    started = perf_counter()
+    error_type = None
     try:
         result = await run_in_threadpool(execute_step, step, Snapshot.model_validate(data))
         output = result.model_dump(mode="json", exclude_unset=True)
-    except Exception:
-        logger.exception("Workflow %s failed at %s", run_id, step)
+    except Exception as exc:
+        error_type = type(exc).__name__
         retry = queued and failures + 1 < MAX_FAILURES
         delay = 2 ** (failures + 1) if retry else None
         await db.execute("""
@@ -125,17 +128,28 @@ async def _execute_locked(db: AsyncConnection, run_id: UUID, step: str, data: di
                 next_attempt_at = clock_timestamp() + %s::integer * interval '1 second',
                 updated_at = clock_timestamp() WHERE id = %s
         """, ("pending" if retry else "failed", delay, run_id))
-        return False
+        outcome = "retry" if retry else "failed"
+        following = None
+    else:
+        following = "balance" if step == "health" else None
+        await db.execute("""
+            UPDATE workflow_runs SET results = results || %s, next_step = %s,
+                status = %s, attempts = attempts + 1, updated_at = clock_timestamp(),
+                consecutive_failures = 0,
+                next_attempt_at = CASE WHEN %s THEN clock_timestamp() END
+            WHERE id = %s
+        """, (Jsonb(output), following, "pending" if following else "completed",
+              queued and following is not None, run_id))
+        outcome = "success"
 
-    following = "balance" if step == "health" else None
+    duration = round((perf_counter() - started) * 1000, 3)
     await db.execute("""
-        UPDATE workflow_runs SET results = results || %s, next_step = %s,
-            status = %s, attempts = attempts + 1, updated_at = clock_timestamp(),
-            consecutive_failures = 0,
-            next_attempt_at = CASE WHEN %s THEN clock_timestamp() END
-        WHERE id = %s
-    """, (Jsonb(output), following, "pending" if following else "completed",
-          queued and following is not None, run_id))
+        INSERT INTO workflow_attempts (run_id, attempt, step, outcome, duration_ms)
+        SELECT id, attempts, %s, %s, %s FROM workflow_runs WHERE id = %s
+    """, (step, outcome, duration, run_id))
+    event("workflow_step", run_id=str(run_id), step=step, outcome=outcome,
+          executor="worker" if queued else "api", duration_ms=duration,
+          error=error_type is not None, error_type=error_type)
     return following is not None
 
 

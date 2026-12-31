@@ -8,10 +8,14 @@ from psycopg import Error
 from app.database import lifespan
 from app.demo import router as demo_router
 from app.jira_dashboard import router as jira_router
+from app.operations import router as operations_router
+from app.telemetry import RequestMetrics
 from app.reviews import router as review_router
 from app.workflows import router as workflow_router
 
 app = FastAPI(title="Sprint Guardian", lifespan=lifespan)
+app.add_middleware(RequestMetrics)
+app.include_router(operations_router)
 app.include_router(demo_router)
 app.include_router(jira_router)
 app.include_router(workflow_router)

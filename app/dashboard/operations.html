@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Operations · Sprint Guardian</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script defer src="/assets/operations.js"></script>
+</head>
+<body>
+  <header><div class="wrap top"><a href="/" class="brand">← Sprint Guardian</a>
+    <nav><a href="/metrics">Prometheus metrics</a><a href="/operations/summary">JSON summary</a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="row heading"><div><small>LOCAL SERVICES</small><h1>Operations</h1></div>
+      <button id="reload">Refresh</button></div>
+    <p id="status" role="status">Checking services…</p>
+    <section id="metrics"></section>
+    <article>
+      <h2>Workflow steps · Last 24 hours</h2>
+      <p>Each retry is a separate attempt. Duration includes processing and the checkpoint update.</p>
+      <div id="capacity">
+        <table><thead><tr><th>Step</th><th>Attempts</th><th>Successes</th><th>Retries scheduled</th><th>Failures</th><th>p95 latency</th></tr></thead>
+        <tbody></tbody></table>
+      </div>
+      <p id="empty"></p>
+    </article>
+  </main>
+</body>
+</html>

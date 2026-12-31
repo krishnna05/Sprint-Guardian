@@ -61,6 +61,14 @@ def check(page):
     expect(page.locator("#jiraStatus")).to_have_value("Open")
     page.locator("#disconnect").click()
     expect(page.locator("#tickets")).to_be_empty()
+    page.get_by_text("Operations ↗").click()
+    expect(page.locator("#metrics article")).to_have_count(4)
+    expect(page.locator("#status")).to_contain_text("Updated")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.route("**/operations/summary", lambda route: route.fulfill(status=503))
+    page.locator("#reload").click()
+    expect(page.locator("#status")).to_contain_text("unavailable")
+    expect(page.locator("#metrics")).to_be_empty()
     assert not errors, errors
 
 

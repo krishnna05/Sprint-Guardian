@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from psycopg import sql
 
 from app.migrate import migrate
+from app.operations import snapshot
 from app.sync import synchronize
 from app.jira_dashboard import read_project
 from app.reviewer import digest, SCOPE
@@ -155,6 +156,8 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         for db in (self.db, self.other):
             await db.execute(sql.SQL("SET search_path TO {}").format(self.schema))
         await self.db.execute("CREATE TABLE workflow_runs (LIKE public.workflow_runs INCLUDING ALL)")
+        await self.db.execute("CREATE TABLE workflow_attempts (LIKE public.workflow_attempts INCLUDING ALL)")
+        await self.db.execute("CREATE TABLE worker_heartbeat (LIKE public.worker_heartbeat INCLUDING ALL)")
         self.key = uuid4()
         self.snapshot = workflow.Snapshot(
             as_of=AS_OF, sprint_end=SPRINT_END, sprint=_snapshot(demo_reader(), "active"),
@@ -169,6 +172,8 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
 
     async def cleanup_schema(self):
         await self.db.close()
+        await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.worker_heartbeat").format(self.schema))
+        await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.workflow_attempts").format(self.schema))
         await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.workflow_runs").format(self.schema))
         await self.other.execute(sql.SQL("DROP SCHEMA {}").format(self.schema))
 
@@ -187,6 +192,27 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         run = await workflow.get_run(self.other, self.key)
         self.assertEqual((run.status, run.attempts), ("completed", 2))
         self.assertIsNone(run.next_attempt_at)
+
+    async def test_monitoring(self):
+        before = await snapshot(self.db)
+        self.assertEqual(before["due"], 1)
+        self.assertFalse(before["worker_up"])
+        self.assertEqual(before["steps"], [])
+        await self.db.execute("INSERT INTO worker_heartbeat VALUES ('queue', now())")
+        await workflow.process_one(self.db)
+        with self.assertLogs(workflow.logger, level="ERROR") as captured:
+            with patch.object(workflow, "execute_step", side_effect=ValueError("secret-text")):
+                await workflow.process_one(self.db)
+        self.assertNotIn("secret-text", str(captured.output))
+        after = await snapshot(self.db)
+        self.assertTrue(after["worker_up"])
+        self.assertEqual(after["steps"][0]["retries"], 1)
+        self.assertEqual(after["steps"][1]["successes"], 1)
+        await self.db.execute("UPDATE worker_heartbeat SET last_seen = now() - interval '1 minute'")
+        await self.db.execute("UPDATE workflow_attempts SET finished_at = now() - interval '25 hours'")
+        stale = await snapshot(self.db)
+        self.assertFalse(stale["worker_up"])
+        self.assertEqual(stale["steps"], [])
 
     async def test_retry_from_checkpoint(self):
         await workflow.process_one(self.db)
