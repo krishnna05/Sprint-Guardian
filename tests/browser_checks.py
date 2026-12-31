@@ -17,6 +17,8 @@ def check(page):
     expect(page.locator("h1")).to_have_text("Delivery risks")
     page.locator("#search").fill("ENG-356")
     expect(page.locator("summary")).to_have_count(1)
+    page.locator("summary").click()
+    expect(page.locator(".advice small")).to_contain_text("Manual review")
     page.locator('a[href="#workload"]').click()
     expect(page.locator("tbody tr")).to_have_count(10)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

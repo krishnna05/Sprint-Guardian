@@ -60,6 +60,8 @@ summary b{color:var(--green)}
 summary:after{content:"+";font-size:19px}
 details[open] summary:after{content:"−"}
 details p{padding:8px 12px;background:#f5f8fb;border-radius:6px}
+.advice{border-left:3px solid var(--green);padding:8px 14px;background:#eef8f6}
+.advice p{background:transparent;padding:0}
 #capacity{overflow:auto;margin-bottom:24px}
 table{width:100%;border-collapse:collapse;white-space:nowrap}
 th,td{padding:12px;text-align:left;border-bottom:1px solid var(--line)}

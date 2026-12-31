@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 
+from app.analysis import Analysis, analyze
 from app.core.allocation import Plan, plan_sprint
 from app.core.health import SprintHealth, inspect_sprint
 from app.core.ownership import Recommendation, recommend
@@ -64,6 +65,15 @@ def suggest_owner(
         current_owner=issue.assignee_id,
         blocked=bool(issue.blocked_by),
     )
+
+
+@router.get("/issues/{issue_key}/analysis")
+def ticket_analysis(issue_key: str) -> Analysis:
+    """Read a validated local analysis or return rules. Never invokes the CLI."""
+    try:
+        return analyze(issue_key)
+    except KeyError as exc:
+        raise HTTPException(404, "No active demo finding for this issue") from exc
 
 
 @router.get("/balance")

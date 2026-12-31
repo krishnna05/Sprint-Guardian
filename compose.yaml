@@ -15,6 +15,8 @@ services:
       retries: 15
   api:
     build: .
+    volumes:
+      - ./.analysis:/srv/.analysis:ro
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=4).close()"]
       interval: 10s

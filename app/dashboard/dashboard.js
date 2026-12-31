@@ -106,7 +106,27 @@ function showIssues() {
     '</span><span class="'+f.severity+'">'+label(f.severity)+'</span></summary>'+
     '<p>'+esc(f.status)+" · "+esc(f.owner || "Unassigned")+'</p>'+
     f.risks.map(r=>"<p><b>"+label(r.code)+" · "+esc(r.evidence)+"</b><br>"+esc(r.next_action)+"</p>").join("")+
-    '</details>').join("") || "<p>No issues match these filters.</p>";
+    '<div class="advice" role="status"></div></details>').join("") || "<p>No issues match these filters.</p>";
+  $("findings").querySelectorAll("details").forEach((entry,index)=>{
+    entry.ontoggle = async ()=>{
+      const panel = entry.querySelector(".advice");
+      if (!entry.open || panel.childElementCount) return;
+      panel.textContent = "Checking ticket analysis…";
+      try {
+        const result = await api("issues/"+encodeURIComponent(rows[start+index].issue_key)+"/analysis");
+        const {risk,impact,next_action,question} = result.advice;
+        const ai = result.source === "codex";
+        const title = ai ? "Codex suggestion" : "Rule-based guidance";
+        const owner = result.proposed_owner ? " · "+esc(result.proposed_owner) : "";
+        panel.innerHTML = "<b>"+title+" · "+label(risk)+"</b>"+
+          (ai ? "<p>"+esc(impact)+" "+esc(next_action)+"</p>" : "")+
+          "<p>"+esc(question)+"</p><small>Ownership · "+label(result.decision)+owner+
+          " · "+label(result.confidence)+" confidence</small>";
+      } catch {
+        panel.textContent = "Analysis unavailable. Reopen this issue to retry.";
+      }
+    };
+  });
   $("range").textContent = rows.length ? (start+1)+"–"+Math.min(start+8,rows.length)+" of "+rows.length : "0 results";
   $("prev").disabled = !page;
   $("next").disabled = start+8>=rows.length;
