@@ -44,7 +44,7 @@ async def report(request: Request):
         async with request.app.state.pool.connection() as db:
             return await snapshot(db)
     except Error as exc:
-        raise HTTPException(503, "Monitoring database unavailable") from exc
+        raise HTTPException(503, "Monitoring database unavailable", headers={"Retry-After": "3"}) from exc
 
 
 @router.get("/operations/summary")

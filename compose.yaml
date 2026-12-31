@@ -1,4 +1,10 @@
 name: sprint-guardian
+x-app-security: &app-security
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=32m
 services:
   db:
     image: postgres:17-alpine
@@ -14,6 +20,7 @@ services:
       timeout: 3s
       retries: 15
   api:
+    <<: *app-security
     build: .
     volumes:
       - ./.analysis:/srv/.analysis:ro
@@ -22,7 +29,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    command: ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
+    command: ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --no-proxy-headers --no-server-header --limit-concurrency 100"]
     environment:
       DATABASE_URL: postgresql://guardian@db:5432/guardian
       PGPASSWORD: ${POSTGRES_PASSWORD}
@@ -32,6 +39,7 @@ services:
       db:
         condition: service_healthy
   worker:
+    <<: *app-security
     build: .
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
@@ -42,6 +50,7 @@ services:
       api:
         condition: service_healthy
   sync:
+    <<: *app-security
     profiles: ["jira"]
     build: .
     command: ["python", "-m", "app.sync"]
