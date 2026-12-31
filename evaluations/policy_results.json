@@ -1,0 +1,17 @@
+{
+  "ownership": {
+    "cases": 512,
+    "matches": 512,
+    "violations": 0,
+    "abstentions": 308
+  },
+  "risks": {
+    "cases": 288,
+    "exact": 288,
+    "true_positives": 488,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "precision": 1.0,
+    "recall": 1.0
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "cases": 8,
+  "accepted": 8,
+  "matches": 5,
+  "first_rule_matches": 7,
+  "results": [
+    {
+      "issue": "ENG-351",
+      "expected": "blocks_work",
+      "options": [
+        "blocks_work",
+        "stale",
+        "sprint_end"
+      ],
+      "predicted": "stale",
+      "seconds": 6.426
+    },
+    {
+      "issue": "ENG-355",
+      "expected": "blocks_work",
+      "options": [
+        "blocks_work",
+        "stale",
+        "sprint_end"
+      ],
+      "predicted": "stale",
+      "seconds": 6.188
+    },
+    {
+      "issue": "ENG-356",
+      "expected": "blocked",
+      "options": [
+        "blocked",
+        "overdue",
+        "stale"
+      ],
+      "predicted": "blocked",
+      "seconds": 5.915
+    },
+    {
+      "issue": "ENG-363",
+      "expected": "unassigned",
+      "options": [
+        "unassigned",
+        "stale",
+        "sprint_end"
+      ],
+      "predicted": "unassigned",
+      "seconds": 6.04
+    },
+    {
+      "issue": "ENG-367",
+      "expected": "overdue",
+      "options": [
+        "overdue",
+        "stale_review"
+      ],
+      "predicted": "overdue",
+      "seconds": 6.132
+    },
+    {
+      "issue": "ENG-381",
+      "expected": "reopened",
+      "options": [
+        "reopened",
+        "sprint_end"
+      ],
+      "predicted": "reopened",
+      "seconds": 5.651
+    },
+    {
+      "issue": "ENG-384",
+      "expected": "overdue",
+      "options": [
+        "overdue",
+        "stale",
+        "sprint_end"
+      ],
+      "predicted": "overdue",
+      "seconds": 6.225
+    },
+    {
+      "issue": "ENG-389",
+      "expected": "sprint_end",
+      "options": [
+        "stale",
+        "sprint_end"
+      ],
+      "predicted": "stale",
+      "seconds": 6.337
+    }
+  ]
+}

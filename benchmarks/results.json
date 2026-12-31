@@ -1,0 +1,30 @@
+{
+  "python": "3.13.9",
+  "os": "Windows",
+  "allocation_50_issues_10_members": {
+    "calls": 100,
+    "p50_ms": 1.4341,
+    "p95_ms": 2.2172,
+    "calls_per_second": 658.5
+  },
+  "health": {
+    "500": {
+      "calls": 20,
+      "p50_ms": 1.9431,
+      "p95_ms": 3.0243,
+      "calls_per_second": 486.1
+    },
+    "10000": {
+      "calls": 20,
+      "p50_ms": 56.3484,
+      "p95_ms": 75.8631,
+      "calls_per_second": 16.8
+    },
+    "100000": {
+      "calls": 20,
+      "p50_ms": 642.4466,
+      "p95_ms": 802.1595,
+      "calls_per_second": 1.5
+    }
+  }
+}

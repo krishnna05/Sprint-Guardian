@@ -65,15 +65,20 @@ def validate(raw: str, codes: list[str]) -> Advice:
     return advice
 
 
+def generate_advice(context: dict) -> Advice:
+    codes = [risk["code"] for risk in context["risks"]]
+    schema = Advice.model_json_schema()
+    schema["properties"]["risk"]["enum"] = codes
+    return validate(generate(context, schema), codes)
+
+
 def analyze(key: str, *, refresh: bool = False) -> Analysis:
     context = context_for(key)
     codes = [risk["code"] for risk in context["risks"]]
     fingerprint = hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()
     path = CACHE / f"{fingerprint}.json"
     if refresh:
-        schema = Advice.model_json_schema()
-        schema["properties"]["risk"]["enum"] = codes
-        advice = validate(generate(context, schema), codes)
+        advice = generate_advice(context)
         CACHE.mkdir(exist_ok=True)
         with NamedTemporaryFile("w", dir=CACHE, delete=False, encoding="utf-8") as tmp:
             tmp.write(advice.model_dump_json())
