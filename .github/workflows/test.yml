@@ -11,6 +11,14 @@ jobs:
       POSTGRES_PASSWORD: ci-only
     steps:
       - uses: actions/checkout@v4
+      - name: Check for tracked files excluded by .gitignore
+        run: |
+          tracked=$(git ls-files --cached --ignored --exclude-per-directory=.gitignore)
+          if [[ -n "$tracked" ]]; then
+            echo "Remove ignored files from the Git index before merging."
+            printf '%s\n' "$tracked"
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
