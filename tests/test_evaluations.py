@@ -22,13 +22,18 @@ def test_risk_boundaries():
 
 
 def test_failures_count_as_misses(monkeypatch):
-    model = Mock(side_effect=[
-        SimpleNamespace(risk="blocked"), ValueError(), codex_eval.AnalysisUnavailable(),
-        SimpleNamespace(risk="stale"),
-    ])
+    model = Mock(
+        side_effect=[
+            SimpleNamespace(risk="blocked"),
+            ValueError(),
+            codex_eval.AnalysisUnavailable(),
+            SimpleNamespace(risk="stale"),
+        ]
+    )
     monkeypatch.setattr(codex_eval, "generate_advice", model)
-    result = codex_eval.evaluate({"ENG-356": "blocked", "ENG-367": "overdue",
-                                  "ENG-381": "reopened", "ENG-389": "sprint_end"})
+    result = codex_eval.evaluate(
+        {"ENG-356": "blocked", "ENG-367": "overdue", "ENG-381": "reopened", "ENG-389": "sprint_end"}
+    )
     assert result["cases"] == 4
     assert result["accepted"] == 2
     assert result["matches"] == 1

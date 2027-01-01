@@ -19,8 +19,13 @@ def test_read_only_pagination():
         if len(requests) == 1:
             return httpx.Response(200, json={"issues": [], "nextPageToken": "second"})
         assert request.url.params["nextPageToken"] == "second"
-        fields = {"summary": "Demo", "project": {"key": "ENG"}, "status": {"name": "Open"},
-                  "updated": "2026-06-01T10:00:00.000+0000", "customfield_42": 5}
+        fields = {
+            "summary": "Demo",
+            "project": {"key": "ENG"},
+            "status": {"name": "Open"},
+            "updated": "2026-06-01T10:00:00.000+0000",
+            "customfield_42": 5,
+        }
         return httpx.Response(200, json={"issues": [{"key": "ENG-1", "fields": fields}]})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:

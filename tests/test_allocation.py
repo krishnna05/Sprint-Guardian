@@ -8,12 +8,21 @@ from app.integrations.mock_jira import MockJira
 
 
 def member(name, points=0, wip=0):
-    return Candidate(account_id=name, allowed=True, available=True, component=True,
-                     skill=True, wip=wip, wip_limit=1, assigned_points=points, capacity=5)
+    return Candidate(
+        account_id=name,
+        allowed=True,
+        available=True,
+        component=True,
+        skill=True,
+        wip=wip,
+        wip_limit=1,
+        assigned_points=points,
+        capacity=5,
+    )
 
 
 def ticket(key, **fields):
-    values = dict(key=key, status="To Do", assignee_id=None, story_points=3)
+    values = {"key": key, "status": "To Do", "assignee_id": None, "story_points": 3}
     return MockJira().search(scope="active").issues[0].model_copy(update=values | fields)
 
 
@@ -30,8 +39,7 @@ def test_priority_and_shared_capacity():
 
 def test_shared_wip_and_remaining_overload():
     team = [member("a", 3, 3), member("b")]
-    issues = [ticket(key, status="In Progress", assignee_id="a", story_points=1)
-              for key in "ABC"]
+    issues = [ticket(key, status="In Progress", assignee_id="a", story_points=1) for key in "ABC"]
     plan = plan_sprint(issues, team, lambda _: team)
     assert len(plan.moves) == 1
     assert plan.projected["b"].wip == 1
@@ -50,7 +58,9 @@ def test_stop_after_capacity_relief():
 
 def test_protected_and_unknown_work():
     team = [member("a")]
-    issues = [ticket(status, status=status) for status in ("Blocked", "Done", "In Review", "Testing")]
+    issues = [
+        ticket(status, status=status) for status in ("Blocked", "Done", "In Review", "Testing")
+    ]
     issues.extend([ticket("A", blocked_by="B"), ticket("B", story_points=None)])
     plan = plan_sprint(issues, team, lambda _: team)
     assert not plan.moves

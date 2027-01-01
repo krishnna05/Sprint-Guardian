@@ -43,14 +43,19 @@ class Recommendation:
     candidates: list[Assessment]
 
 
-def assess(candidate: Candidate, points: float | None, blocked: bool,
-           weak_description: bool) -> Assessment:
+def assess(
+    candidate: Candidate, points: float | None, blocked: bool, weak_description: bool
+) -> Assessment:
     c = candidate
     evidence = {}
     blockers = []
     for signal, weight in (
-        ("component", 4), ("label", 3), ("skill", 3),
-        ("recent_work", 2), ("activity", 2), ("backup", 1),
+        ("component", 4),
+        ("label", 3),
+        ("skill", 3),
+        ("recent_work", 2),
+        ("activity", 2),
+        ("backup", 1),
     ):
         if getattr(c, signal):
             evidence[signal] = weight
@@ -61,7 +66,13 @@ def assess(candidate: Candidate, points: float | None, blocked: bool,
         ("unavailable", not c.available, -4),
         ("wip_limit", c.wip >= c.wip_limit, -4),
         ("unknown_estimate", unknown, 0),
-        ("over_capacity", not unknown and c.assigned_points + points > c.capacity, -3),
+        (
+            "over_capacity",
+            points is not None
+            and c.assigned_points is not None
+            and c.assigned_points + points > c.capacity,
+            -3,
+        ),
     ):
         if applies:
             blockers.append(reason)
@@ -76,9 +87,14 @@ def assess(candidate: Candidate, points: float | None, blocked: bool,
     return Assessment(c.account_id, sum(evidence.values()), evidence, blockers)
 
 
-def recommend(candidates: list[Candidate], *, points: float | None,
-              current_owner: str | None = None, blocked: bool = False,
-              weak_description: bool = False) -> Recommendation:
+def recommend(
+    candidates: list[Candidate],
+    *,
+    points: float | None,
+    current_owner: str | None = None,
+    blocked: bool = False,
+    weak_description: bool = False,
+) -> Recommendation:
     if points is not None and (not isfinite(points) or points < 0):
         raise ValueError("Invalid issue estimate")
     ranked = [assess(c, points, blocked, weak_description) for c in candidates]
@@ -92,6 +108,8 @@ def recommend(candidates: list[Candidate], *, points: float | None,
     if close or best.score < 3 or "outside_map" in best.evidence:
         return Recommendation(None, "low", "manual_review", ranked)
     risk = any(value < 0 for value in best.evidence.values())
-    confidence = "high" if best.score >= 6 and not risk else "medium"
-    action = "keep_owner" if best.account_id == current_owner else "pending_approval"
+    confidence: Literal["high", "medium"] = "high" if best.score >= 6 and not risk else "medium"
+    action: Literal["keep_owner", "pending_approval"] = (
+        "keep_owner" if best.account_id == current_owner else "pending_approval"
+    )
     return Recommendation(best.account_id, confidence, action, ranked)

@@ -23,7 +23,7 @@ def measure(operation, count):
     return {
         "calls": count,
         "p50_ms": round(median(samples) / 1e6, 4),
-        "p95_ms": round(samples[ceil(.95 * count) - 1] / 1e6, 4),
+        "p95_ms": round(samples[ceil(0.95 * count) - 1] / 1e6, 4),
         "calls_per_second": round(count * 1e9 / sum(samples), 1),
     }
 
@@ -34,20 +34,32 @@ def benchmark():
     history = reader.search(scope="closed", offset=300).issues
 
     def allocate():
-        return plan_sprint(sprint, demo_candidates(None, sprint, []),
-                           lambda issue: demo_candidates(issue, [], history))
+        return plan_sprint(
+            sprint,
+            demo_candidates(None, sprint, []),
+            lambda issue: demo_candidates(issue, [], history),
+        )
 
-    results = {"python": platform.python_version(), "os": platform.system(),
-               "allocation_50_issues_10_members": measure(allocate, 100),
-               "health": {}}
+    results = {
+        "python": platform.python_version(),
+        "os": platform.system(),
+        "allocation_50_issues_10_members": measure(allocate, 100),
+        "health": {},
+    }
     for size in (500, 10_000, 100_000):
         # Replicate issue mix and remap dependencies inside each 50-issue group.
-        rows = [issue.model_copy(update={
-            "key": f"{group}-{issue.key}",
-            "blocked_by": f"{group}-{issue.blocked_by}" if issue.blocked_by else None,
-        }) for group in range(size // len(sprint)) for issue in sprint]
+        rows = [
+            issue.model_copy(
+                update={
+                    "key": f"{group}-{issue.key}",
+                    "blocked_by": f"{group}-{issue.blocked_by}" if issue.blocked_by else None,
+                }
+            )
+            for group in range(size // len(sprint))
+            for issue in sprint
+        ]
 
-        def inspect():
+        def inspect(rows=rows):
             return inspect_sprint(rows, as_of=AS_OF, sprint_end=SPRINT_END)
 
         sample = inspect()
@@ -55,7 +67,7 @@ def benchmark():
             raise ValueError("Unexpected benchmark fixture")
         del sample
         results["health"][size] = measure(inspect, 20)
-        del rows
+        del inspect, rows
     return results
 
 

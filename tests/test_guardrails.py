@@ -76,10 +76,12 @@ def test_streaming_and_body_deadline():
         handler.assert_not_called()
         assert send.await_args_list[0].args[0]["status"] == status
 
-    chunks = AsyncMock(side_effect=[
-        {"type": "http.request", "body": b"a" * BODY_LIMIT, "more_body": True},
-        {"type": "http.request", "body": b"b"},
-    ])
+    chunks = AsyncMock(
+        side_effect=[
+            {"type": "http.request", "body": b"a" * BODY_LIMIT, "more_body": True},
+            {"type": "http.request", "body": b"b"},
+        ]
+    )
     asyncio.run(check(chunks, 413))
     asyncio.run(check(lambda: asyncio.sleep(1), 408))
 

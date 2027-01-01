@@ -44,7 +44,9 @@ async def report(request: Request):
         async with request.app.state.pool.connection() as db:
             return await snapshot(db)
     except Error as exc:
-        raise HTTPException(503, "Monitoring database unavailable", headers={"Retry-After": "3"}) from exc
+        raise HTTPException(
+            503, "Monitoring database unavailable", headers={"Retry-After": "3"}
+        ) from exc
 
 
 @router.get("/operations/summary")
@@ -63,10 +65,13 @@ def export(data):
         "failed_runs": "Runs currently in failed state.",
     }.items():
         Gauge("guardian_" + field, description, registry=shared).set(data[field])
-    counts = Gauge("guardian_step_attempts_24h", "Step outcomes in the last 24 hours.",
-                   ["step", "outcome"], registry=shared)
-    p95 = Gauge("guardian_step_p95_seconds", "Step p95 over 24 hours.",
-                ["step"], registry=shared)
+    counts = Gauge(
+        "guardian_step_attempts_24h",
+        "Step outcomes in the last 24 hours.",
+        ["step", "outcome"],
+        registry=shared,
+    )
+    p95 = Gauge("guardian_step_p95_seconds", "Step p95 over 24 hours.", ["step"], registry=shared)
     for row in data["steps"]:
         for outcome in ("successes", "retries", "failures"):
             counts.labels(row["step"], outcome).set(row[outcome])

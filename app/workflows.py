@@ -19,8 +19,12 @@ def require_run(run: Run | None) -> Run:
 
 def demo_snapshot() -> Snapshot:
     reader = demo_reader()
-    return Snapshot(sprint=_snapshot(reader, "active"), history=_snapshot(reader, "closed"),
-                    as_of=AS_OF, sprint_end=SPRINT_END)
+    return Snapshot(
+        sprint=_snapshot(reader, "active"),
+        history=_snapshot(reader, "closed"),
+        as_of=AS_OF,
+        sprint_end=SPRINT_END,
+    )
 
 
 @router.post("/queue", status_code=202)

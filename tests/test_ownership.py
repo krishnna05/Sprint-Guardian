@@ -7,18 +7,30 @@ from app.integrations.mock_jira import MockJira, demo_candidates
 
 
 def member(account="a", **changes):
-    values = dict(account_id=account, allowed=True, available=True, wip=1,
-                  wip_limit=2, assigned_points=7, capacity=10, component=True, skill=True)
+    values = {
+        "account_id": account,
+        "allowed": True,
+        "available": True,
+        "wip": 1,
+        "wip_limit": 2,
+        "assigned_points": 7,
+        "capacity": 10,
+        "component": True,
+        "skill": True,
+    }
     return Candidate(**(values | changes))
 
 
-@pytest.mark.parametrize(("change", "reason"), [
-    ({"allowed": False}, "not_allowed"),
-    ({"available": False}, "unavailable"),
-    ({"wip": 2}, "wip_limit"),
-    ({"assigned_points": 8}, "over_capacity"),
-    ({"assigned_points": None}, "unknown_estimate"),
-])
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"allowed": False}, "not_allowed"),
+        ({"available": False}, "unavailable"),
+        ({"wip": 2}, "wip_limit"),
+        ({"assigned_points": 8}, "over_capacity"),
+        ({"assigned_points": None}, "unknown_estimate"),
+    ],
+)
 def test_blockers_override_scores(change, reason):
     strong = member(label=True, recent_work=True, activity=True, backup=True, **change)
     result = recommend([strong, member("b", skill=False)], points=3)
@@ -43,8 +55,12 @@ def test_ambiguous_or_missing_evidence():
     assert result == recommend(pair[::-1], points=1)
     assert result.decision == "manual_review"
     assert recommend([member()], points=None).proposed_owner is None
-    assert recommend([member(component=False, recent_work=True, activity=True)],
-                     points=1).proposed_owner is None
+    assert (
+        recommend(
+            [member(component=False, recent_work=True, activity=True)], points=1
+        ).proposed_owner
+        is None
+    )
 
 
 def test_current_issue_excluded_from_load():

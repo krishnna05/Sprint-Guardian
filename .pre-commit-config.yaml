@@ -1,0 +1,19 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Lint Python
+        entry: uv run --locked ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Check Python formatting
+        entry: uv run --locked ruff format --check
+        language: system
+        types: [python]
+      - id: mypy
+        name: Check application types
+        entry: uv run --locked mypy
+        language: system
+        pass_filenames: false
+        files: ^(app/.*\.py|pyproject\.toml|uv\.lock)$

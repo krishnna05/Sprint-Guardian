@@ -13,13 +13,16 @@ from app.demo import router as demo_router
 from app.guardrails import Guardrails
 from app.jira_dashboard import router as jira_router
 from app.operations import router as operations_router
-from app.telemetry import RequestMetrics, event
 from app.reviews import router as review_router
+from app.telemetry import RequestMetrics, event
 from app.workflows import router as workflow_router
 
 app = FastAPI(title="Sprint Guardian", lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"],
-                   www_redirect=False)
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=["localhost", "127.0.0.1", "testserver"],
+    www_redirect=False,
+)
 app.add_middleware(Guardrails)
 app.add_middleware(RequestMetrics)
 app.include_router(operations_router)
@@ -47,8 +50,9 @@ async def invalid_request(request, exc):
 @app.exception_handler(TooManyRequests)
 async def unavailable(request, exc):
     event("database_unavailable", error=True, error_type=type(exc).__name__)
-    return JSONResponse({"detail": "Database unavailable"}, status_code=503,
-                        headers={"Retry-After": "3"})
+    return JSONResponse(
+        {"detail": "Database unavailable"}, status_code=503, headers={"Retry-After": "3"}
+    )
 
 
 @app.get("/health/live", tags=["Health"])

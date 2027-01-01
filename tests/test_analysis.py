@@ -11,7 +11,6 @@ from app import analysis
 from app.demo import app
 from app.integrations import codex
 
-
 ADVICE = {
     "risk": "blocked",
     "impact": "The dependency is blocking implementation.",
@@ -45,12 +44,16 @@ def test_reads_never_launch_codex(generator):
         assert schema["properties"]["risk"]["enum"] == [r["code"] for r in context["risks"]]
 
 
-@pytest.mark.parametrize("bad", [
-    "not JSON", json.dumps(ADVICE | {"decision": "approved"}),
-    json.dumps(ADVICE | {"risk": "unassigned"}),
-    json.dumps(ADVICE | {"next_action": "Assign demo-01"}),
-    json.dumps(ADVICE | {"question": " "}),
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "not JSON",
+        json.dumps(ADVICE | {"decision": "approved"}),
+        json.dumps(ADVICE | {"risk": "unassigned"}),
+        json.dumps(ADVICE | {"next_action": "Assign demo-01"}),
+        json.dumps(ADVICE | {"question": " "}),
+    ],
+)
 def test_rejected_refresh_preserves_previous_result(generator, bad):
     saved = analysis.analyze("ENG-356", refresh=True)
     generator.return_value = bad

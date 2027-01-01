@@ -34,13 +34,20 @@ def test_one_penalty_per_issue_and_stable_order():
     assert report.risk_counts == {"reopened": 1, "unassigned": 1, "overdue": 1}
 
 
-@pytest.mark.parametrize(("status", "code"), [
-    ("Testing", "stale_testing"), ("In Review", "stale_review"), ("To Do", "stale"),
-])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        ("Testing", "stale_testing"),
+        ("In Review", "stale_review"),
+        ("To Do", "stale"),
+    ],
+)
 def test_stale_threshold(status, code):
     cutoff = AS_OF - timedelta(days=3)
     assert inspect(ticket("A", status=status, updated_at=cutoff)).risk_counts == {code: 1}
-    assert inspect(ticket("A", status=status, updated_at=cutoff + timedelta(seconds=1))).score == 100
+    assert (
+        inspect(ticket("A", status=status, updated_at=cutoff + timedelta(seconds=1))).score == 100
+    )
 
 
 def test_dependency_and_sprint_boundary():

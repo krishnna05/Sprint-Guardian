@@ -9,12 +9,17 @@ from uuid import uuid4
 
 from prometheus_client import CollectorRegistry, Counter, Histogram
 
-request_id = ContextVar("request_id", default=None)
+request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 registry = CollectorRegistry()
-requests = Counter("guardian_http_requests", "HTTP responses by route and status.",
-                   ["route", "status"], registry=registry)
-latency = Histogram("guardian_http_duration_seconds", "Elapsed ASGI request time.",
-                    ["route"], registry=registry)
+requests = Counter(
+    "guardian_http_requests",
+    "HTTP responses by route and status.",
+    ["route", "status"],
+    registry=registry,
+)
+latency = Histogram(
+    "guardian_http_duration_seconds", "Elapsed ASGI request time.", ["route"], registry=registry
+)
 logger = logging.getLogger("guardian")
 if not logger.handlers:
     logger.addHandler(logging.StreamHandler())
@@ -23,8 +28,12 @@ logger.propagate = False
 
 
 def event(name, *, error=False, **fields):
-    record = {"time": datetime.now(UTC).isoformat(), "event": name,
-              "level": "error" if error else "info", **fields}
+    record = {
+        "time": datetime.now(UTC).isoformat(),
+        "event": name,
+        "level": "error" if error else "info",
+        **fields,
+    }
     if request_id.get():
         record["request_id"] = request_id.get()
     logger.log(logging.ERROR if error else logging.INFO, json.dumps(record))
@@ -57,6 +66,11 @@ class RequestMetrics:
             route = getattr(scope.get("route"), "path", None) or "unmatched"
             requests.labels(route, str(status)).inc()
             latency.labels(route).observe(elapsed)
-            event("http_request", route=route, status=status, error=status >= 500,
-                  duration_ms=round(elapsed * 1000, 3))
+            event(
+                "http_request",
+                route=route,
+                status=status,
+                error=status >= 500,
+                duration_ms=round(elapsed * 1000, 3),
+            )
             request_id.reset(token)

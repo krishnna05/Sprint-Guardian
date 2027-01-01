@@ -42,8 +42,9 @@ class Plan:
     remaining_overload: list[str]
 
 
-def plan_sprint(issues: list[Issue], roster: list[Candidate],
-                profiles: Callable[[Issue], list[Candidate]]) -> Plan:
+def plan_sprint(
+    issues: list[Issue], roster: list[Candidate], profiles: Callable[[Issue], list[Candidate]]
+) -> Plan:
     """Roster includes all work. Profiles supply issue-specific ownership signals."""
     if len({i.key for i in issues}) != len(issues):
         raise ValueError("Duplicate sprint issue")
@@ -52,8 +53,7 @@ def plan_sprint(issues: list[Issue], roster: list[Candidate],
     members = {c.account_id: c for c in roster}
     if len(members) != len(roster):
         raise ValueError("Duplicate team member")
-    before = {c.account_id: Load(c.wip, c.wip_limit, c.assigned_points, c.capacity)
-              for c in roster}
+    before = {c.account_id: Load(c.wip, c.wip_limit, c.assigned_points, c.capacity) for c in roster}
     loads = {key: replace(value) for key, value in before.items()}
     moves = []
     review = []
@@ -67,7 +67,7 @@ def plan_sprint(issues: list[Issue], roster: list[Candidate],
     for issue in sorted(issues, key=order):
         if issue.status not in {"To Do", "In Progress"} or issue.blocked_by:
             continue
-        source = loads.get(issue.assignee_id)
+        source = loads.get(issue.assignee_id) if issue.assignee_id else None
         active = int(issue.status in WIP)
         reason = "unassigned"
         if issue.assignee_id:
@@ -87,18 +87,26 @@ def plan_sprint(issues: list[Issue], roster: list[Candidate],
                 continue
             load = loads[profile.account_id]
             member = members[profile.account_id]
-            candidates.append(profile.model_copy(update={
-                "allowed": member.allowed and profile.allowed,
-                "available": member.available and profile.available,
-                "assigned_points": load.points, "capacity": load.capacity,
-                "wip": load.wip, "wip_limit": load.wip_limit,
-            }))
+            candidates.append(
+                profile.model_copy(
+                    update={
+                        "allowed": member.allowed and profile.allowed,
+                        "available": member.available and profile.available,
+                        "assigned_points": load.points,
+                        "capacity": load.capacity,
+                        "wip": load.wip,
+                        "wip_limit": load.wip_limit,
+                    }
+                )
+            )
         points = issue.story_points
         result = recommend(candidates, points=points)
         if result.proposed_owner is None or points is None:
             review.append(issue.key)
             continue
         target = loads[result.proposed_owner]
+        if target.points is None:
+            raise ValueError("Cannot allocate work to an owner with unknown load")
         target.points += points
         target.wip += active
         if source:
@@ -106,9 +114,19 @@ def plan_sprint(issues: list[Issue], roster: list[Candidate],
             if source.points is not None:
                 source.points -= points
         best = result.candidates[0]
-        moves.append(Move(issue.key, issue.assignee_id, best.account_id, reason,
-                          result.confidence, best.score, best.evidence))
+        moves.append(
+            Move(
+                issue.key,
+                issue.assignee_id,
+                best.account_id,
+                reason,
+                result.confidence,
+                best.score,
+                best.evidence,
+            )
+        )
 
-    remaining = sorted(key for key, load in loads.items()
-                       if load.wip > load.wip_limit or load.over_capacity)
+    remaining = sorted(
+        key for key, load in loads.items() if load.wip > load.wip_limit or load.over_capacity
+    )
     return Plan(before, loads, moves, sorted(review), remaining)

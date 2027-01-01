@@ -14,10 +14,12 @@ async def main() -> None:
     while True:
         try:
             async with await psycopg.AsyncConnection.connect(
-                os.environ["DATABASE_URL"], connect_timeout=5, autocommit=True,
+                os.environ["DATABASE_URL"],
+                connect_timeout=5,
+                autocommit=True,
                 options="-c idle_in_transaction_session_timeout=60000",
             ) as db:
-                heartbeat = 0
+                heartbeat = 0.0
                 event("worker_connected")
                 while True:
                     if monotonic() >= heartbeat:

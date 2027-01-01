@@ -30,7 +30,9 @@ def check(page):
     def mock_review(route):
         if route.request.method == "POST":
             assert route.request.post_data_json["decision"] == "approved"
-            events.append(dict(move, **route.request.post_data_json, actor="Test", decided_at="Today"))
+            events.append(
+                dict(move, **route.request.post_data_json, actor="Test", decided_at="Today")
+            )
             route.fulfill(status=201, json=events[0])
         else:
             route.fulfill(json={"pending": [] if events else [move], "history": events})
@@ -48,12 +50,28 @@ def check(page):
     page.locator('nav a[href="#jira"]').click()
     expect(page.locator("#metrics")).to_be_hidden()
     expect(page.locator(".badge")).to_have_text("Synced Jira")
-    page.route("**/jira/project?*", lambda route: route.fulfill(json={
-        "project": "TEST", "synced_through": "2026-06-10T12:00:00Z",
-        "statuses": {"Open": 1}, "unassigned": 1, "matches": 1,
-        "issues": [{"issue_key": "TEST-1", "summary": "<i>Example</i>", "assigned": False,
-                    "story_points": None, "updated_at": "2026-06-10T12:00:00Z", "status": "Open"}],
-    }))
+    page.route(
+        "**/jira/project?*",
+        lambda route: route.fulfill(
+            json={
+                "project": "TEST",
+                "synced_through": "2026-06-10T12:00:00Z",
+                "statuses": {"Open": 1},
+                "unassigned": 1,
+                "matches": 1,
+                "issues": [
+                    {
+                        "issue_key": "TEST-1",
+                        "summary": "<i>Example</i>",
+                        "assigned": False,
+                        "story_points": None,
+                        "updated_at": "2026-06-10T12:00:00Z",
+                        "status": "Open",
+                    }
+                ],
+            }
+        ),
+    )
     page.locator("#viewer").fill("test-only")
     page.get_by_text("Open project").click()
     expect(page.locator("#tickets")).to_contain_text("<i>Example</i>")

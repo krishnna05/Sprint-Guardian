@@ -39,7 +39,7 @@ def list_issues(
 
 def _snapshot(reader: JiraReader, scope: Scope) -> list[Issue]:
     rows = []
-    offset = 0
+    offset: int | None = 0
     while offset is not None:
         page = reader.search(scope=scope, offset=offset, limit=100)
         rows.extend(page.issues)
@@ -81,8 +81,9 @@ def balance(reader: Annotated[JiraReader, Depends(demo_reader)]) -> Plan:
     """Preview the active sprint assuming all proposed transfers are approved."""
     sprint = _snapshot(reader, "active")
     history = _snapshot(reader, "closed")
-    return plan_sprint(sprint, demo_candidates(None, sprint, []),
-                       lambda issue: demo_candidates(issue, [], history))
+    return plan_sprint(
+        sprint, demo_candidates(None, sprint, []), lambda issue: demo_candidates(issue, [], history)
+    )
 
 
 @router.get("/sprint/health")
@@ -93,8 +94,9 @@ def sprint_health(
     """Synthetic snapshot. Average 100 per healthy or done issue, 50 per medium,
     and 0 per high risk issue. Only the worst risk counts for each issue.
     """
-    return inspect_sprint(_snapshot(reader, "active"), as_of=AS_OF,
-                          sprint_end=SPRINT_END, stale_days=stale_days)
+    return inspect_sprint(
+        _snapshot(reader, "active"), as_of=AS_OF, sprint_end=SPRINT_END, stale_days=stale_days
+    )
 
 
 app = FastAPI(title="Sprint Guardian Offline Demo")

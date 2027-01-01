@@ -45,22 +45,32 @@ def context_for(key: str) -> dict:
         raise KeyError("Expected a flagged active demo issue")
     issue = next(i for i in sprint if i.key == key)
     history = []
-    offset = 0
+    offset: int | None = 0
     while offset is not None:
         page = reader.search(scope="closed", offset=offset, limit=100)
         history.extend(page.issues)
         offset = page.next_offset
-    owner = recommend(demo_candidates(issue, sprint, history), points=issue.story_points,
-                      current_owner=issue.assignee_id, blocked=bool(issue.blocked_by))
-    return {"issue": issue.model_dump(mode="json"), "as_of": AS_OF.isoformat(),
-            "risks": [asdict(risk) for risk in finding.risks],
-            "proposed_owner": owner.proposed_owner, "decision": owner.decision,
-            "confidence": owner.confidence}
+    owner = recommend(
+        demo_candidates(issue, sprint, history),
+        points=issue.story_points,
+        current_owner=issue.assignee_id,
+        blocked=bool(issue.blocked_by),
+    )
+    return {
+        "issue": issue.model_dump(mode="json"),
+        "as_of": AS_OF.isoformat(),
+        "risks": [asdict(risk) for risk in finding.risks],
+        "proposed_owner": owner.proposed_owner,
+        "decision": owner.decision,
+        "confidence": owner.confidence,
+    }
 
 
 def validate(raw: str, codes: list[str]) -> Advice:
     advice = Advice.model_validate_json(raw)
-    if advice.risk not in codes or re.search(r"\b[A-Z]+-\d+\b", advice.model_dump_json(), re.I):
+    if advice.risk not in codes or re.search(
+        r"\b[A-Z]+-\d+\b", advice.model_dump_json(), re.IGNORECASE
+    ):
         raise ValueError("Unsupported risk or identifier")
     return advice
 
@@ -88,10 +98,17 @@ def analyze(key: str, *, refresh: bool = False) -> Analysis:
             advice = validate(path.read_text(encoding="utf-8"), codes)
         except (OSError, ValueError):
             risk = context["risks"][0]
-            return Analysis(issue_key=key, source="rules", advice=Advice(
-                risk=risk["code"], impact=risk["evidence"], next_action=risk["next_action"],
-                question="What needs to happen before this issue can move forward?",
-            ), **context)
+            return Analysis(
+                issue_key=key,
+                source="rules",
+                advice=Advice(
+                    risk=risk["code"],
+                    impact=risk["evidence"],
+                    next_action=risk["next_action"],
+                    question="What needs to happen before this issue can move forward?",
+                ),
+                **context,
+            )
     return Analysis(issue_key=key, source="codex", advice=advice, **context)
 
 

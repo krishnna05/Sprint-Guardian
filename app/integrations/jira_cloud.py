@@ -21,7 +21,8 @@ class Ticket(BaseModel):
 
 
 def fetch(client: httpx.Client, url: str, params: dict) -> dict:
-    for attempt in range(4):
+    attempt = 0
+    while True:
         try:
             response = client.get(url, params=params)
         except httpx.TransportError:
@@ -35,15 +36,26 @@ def fetch(client: httpx.Client, url: str, params: dict) -> dict:
             minimum = int(response.headers.get("Retry-After", "0"))
             if minimum > 60:
                 response.raise_for_status()
-        time.sleep(max(minimum, 2 ** attempt) + random.random())
+        time.sleep(max(minimum, 2**attempt) + random.random())
+        attempt += 1
 
 
-def pages(client: httpx.Client, cloud: UUID, project: str, minutes: int | None,
-          points_field: str = "") -> Iterator[list[Ticket]]:
+def pages(
+    client: httpx.Client, cloud: UUID, project: str, minutes: int | None, points_field: str = ""
+) -> Iterator[list[Ticket]]:
     if not re.fullmatch(r"[A-Z][A-Z0-9_]*", project):
         raise ValueError("Invalid Jira project key")
-    fields = ["summary", "status", "assignee", "updated", "priority", "components",
-              "labels", "duedate", "project"]
+    fields = [
+        "summary",
+        "status",
+        "assignee",
+        "updated",
+        "priority",
+        "components",
+        "labels",
+        "duedate",
+        "project",
+    ]
     if points_field:
         if not re.fullmatch(r"customfield_[0-9]+", points_field):
             raise ValueError("Invalid points field")
@@ -51,8 +63,11 @@ def pages(client: httpx.Client, cloud: UUID, project: str, minutes: int | None,
     jql = f'project = "{project}"'
     if minutes is not None:
         jql += f' AND updated >= "-{minutes}m"'
-    params = {"jql": jql + " ORDER BY updated ASC, key ASC",
-              "fields": ",".join(fields), "maxResults": 100}
+    params = {
+        "jql": jql + " ORDER BY updated ASC, key ASC",
+        "fields": ",".join(fields),
+        "maxResults": 100,
+    }
     url = f"https://api.atlassian.com/ex/jira/{cloud}/rest/api/3/search/jql"
     seen = set()
     while True:
@@ -62,12 +77,19 @@ def pages(client: httpx.Client, cloud: UUID, project: str, minutes: int | None,
             raw = item["fields"]
             if raw["project"]["key"] != project or not item["key"].startswith(project + "-"):
                 raise ValueError("Unexpected project in response")
-            batch.append(Ticket(
-                key=item["key"], summary=raw["summary"], status=raw["status"]["name"],
-                owner=(raw.get("assignee") or {}).get("accountId"), updated=raw["updated"],
-                points=raw.get(points_field) if points_field else None,
-                metadata={k: raw.get(k) for k in ("priority", "components", "labels", "duedate")},
-            ))
+            batch.append(
+                Ticket(
+                    key=item["key"],
+                    summary=raw["summary"],
+                    status=raw["status"]["name"],
+                    owner=(raw.get("assignee") or {}).get("accountId"),
+                    updated=raw["updated"],
+                    points=raw.get(points_field) if points_field else None,
+                    metadata={
+                        k: raw.get(k) for k in ("priority", "components", "labels", "duedate")
+                    },
+                )
+            )
         yield batch
         token = data.get("nextPageToken")
         if not token and data.get("isLast", True) is True:

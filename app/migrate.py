@@ -23,10 +23,10 @@ def migrate(conn: psycopg.Connection, directory: Path = MIGRATIONS) -> None:
                 applied_at timestamptz NOT NULL DEFAULT now()
             )
         """)
-        applied = dict(conn.execute(
-            "SELECT filename, checksum FROM schema_migrations ORDER BY filename"
-        ))
-        if list(applied) != [f.name for f in files[:len(applied)]]:
+        applied: dict[str, str] = dict(
+            conn.execute("SELECT filename, checksum FROM schema_migrations ORDER BY filename")
+        )
+        if list(applied) != [f.name for f in files[: len(applied)]]:
             raise RuntimeError("Migration history mismatch")
 
         for path in files:

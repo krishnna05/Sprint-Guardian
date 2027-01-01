@@ -8,20 +8,20 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
-import psycopg
 import httpx
+import psycopg
 from fastapi import HTTPException
 from psycopg import sql
 
-from app.migrate import migrate
-from app.operations import snapshot
-from app.sync import synchronize
-from app.jira_dashboard import read_project
-from app.reviewer import digest, SCOPE
-from app.reviews import Decision, authorize, record
 from app.core import orchestrator as workflow
 from app.demo import _snapshot, demo_reader
 from app.integrations.mock_jira import AS_OF, SPRINT_END
+from app.jira_dashboard import read_project
+from app.migrate import migrate
+from app.operations import snapshot
+from app.reviewer import SCOPE, digest
+from app.reviews import Decision, authorize, record
+from app.sync import synchronize
 
 
 class MigrationTests(unittest.TestCase):
@@ -36,8 +36,12 @@ class MigrationTests(unittest.TestCase):
             return responses.pop(0)
 
         def page(key, day, **extra):
-            fields = {"project": {"key": "ENG"}, "status": {"name": "Open"},
-                      "updated": f"2026-06-0{day}T00:00:00Z", "summary": f"Day {day}"}
+            fields = {
+                "project": {"key": "ENG"},
+                "status": {"name": "Open"},
+                "updated": f"2026-06-0{day}T00:00:00Z",
+                "summary": f"Day {day}",
+            }
             return httpx.Response(200, json={"issues": [{"key": key, "fields": fields}], **extra})
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
@@ -66,7 +70,7 @@ class MigrationTests(unittest.TestCase):
         migrate(self.db)
         self.db.execute("INSERT INTO organizations (name) VALUES ('Demo')")
         migrate(self.db)
-        self.assertEqual(self.db.execute("SELECT name FROM organizations").fetchall(), [('Demo',)])
+        self.assertEqual(self.db.execute("SELECT name FROM organizations").fetchall(), [("Demo",)])
 
     def test_rollback(self):
         with TemporaryDirectory() as folder:
@@ -82,15 +86,23 @@ class MigrationTests(unittest.TestCase):
         first, second = self.db.execute("""
             INSERT INTO organizations (name) VALUES ('A'), ('B') RETURNING id
         """).fetchall()
-        a, b = self.db.execute("""
+        a, b = self.db.execute(
+            """
             INSERT INTO projects (organization_id, project_key)
             VALUES (%s, 'ENG'), (%s, 'ENG') RETURNING id
-        """, (first[0], second[0])).fetchall()
-        self.db.execute("INSERT INTO sprints (project_id, board_id, sprint_id, name) VALUES (%s, 1, 2, 'S')", a)
-        self.db.execute("""
+        """,
+            (first[0], second[0]),
+        ).fetchall()
+        self.db.execute(
+            "INSERT INTO sprints (project_id, board_id, sprint_id, name) VALUES (%s, 1, 2, 'S')", a
+        )
+        self.db.execute(
+            """
             INSERT INTO issues (project_id, issue_key, summary, status, updated_at)
             VALUES (%s, 'ENG-1', 'Example', 'Open', now())
-        """, b)
+        """,
+            b,
+        )
         with self.assertRaises(psycopg.errors.ForeignKeyViolation):
             self.db.execute("INSERT INTO sprint_issues VALUES (%s, 1, 2, 'ENG-1')", a)
 
@@ -105,7 +117,9 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.run_id = uuid4()
         self.db = await self.connect()
         self.snapshot = workflow.Snapshot(
-            as_of=AS_OF, sprint_end=SPRINT_END, sprint=_snapshot(demo_reader(), "active"),
+            as_of=AS_OF,
+            sprint_end=SPRINT_END,
+            sprint=_snapshot(demo_reader(), "active"),
             history=_snapshot(demo_reader(), "closed"),
         )
         await workflow.create_run(self.db, self.run_id, self.snapshot)
@@ -155,12 +169,20 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.cleanup_schema)
         for db in (self.db, self.other):
             await db.execute(sql.SQL("SET search_path TO {}").format(self.schema))
-        await self.db.execute("CREATE TABLE workflow_runs (LIKE public.workflow_runs INCLUDING ALL)")
-        await self.db.execute("CREATE TABLE workflow_attempts (LIKE public.workflow_attempts INCLUDING ALL)")
-        await self.db.execute("CREATE TABLE worker_heartbeat (LIKE public.worker_heartbeat INCLUDING ALL)")
+        await self.db.execute(
+            "CREATE TABLE workflow_runs (LIKE public.workflow_runs INCLUDING ALL)"
+        )
+        await self.db.execute(
+            "CREATE TABLE workflow_attempts (LIKE public.workflow_attempts INCLUDING ALL)"
+        )
+        await self.db.execute(
+            "CREATE TABLE worker_heartbeat (LIKE public.worker_heartbeat INCLUDING ALL)"
+        )
         self.key = uuid4()
         self.snapshot = workflow.Snapshot(
-            as_of=AS_OF, sprint_end=SPRINT_END, sprint=_snapshot(demo_reader(), "active"),
+            as_of=AS_OF,
+            sprint_end=SPRINT_END,
+            sprint=_snapshot(demo_reader(), "active"),
             history=_snapshot(demo_reader(), "closed"),
         )
         await workflow.create_run(self.db, self.key, self.snapshot, queued=True)
@@ -172,9 +194,15 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
 
     async def cleanup_schema(self):
         await self.db.close()
-        await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.worker_heartbeat").format(self.schema))
-        await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.workflow_attempts").format(self.schema))
-        await self.other.execute(sql.SQL("DROP TABLE IF EXISTS {}.workflow_runs").format(self.schema))
+        await self.other.execute(
+            sql.SQL("DROP TABLE IF EXISTS {}.worker_heartbeat").format(self.schema)
+        )
+        await self.other.execute(
+            sql.SQL("DROP TABLE IF EXISTS {}.workflow_attempts").format(self.schema)
+        )
+        await self.other.execute(
+            sql.SQL("DROP TABLE IF EXISTS {}.workflow_runs").format(self.schema)
+        )
         await self.other.execute(sql.SQL("DROP SCHEMA {}").format(self.schema))
 
     async def make_due(self):
@@ -209,7 +237,9 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(after["steps"][0]["retries"], 1)
         self.assertEqual(after["steps"][1]["successes"], 1)
         await self.db.execute("UPDATE worker_heartbeat SET last_seen = now() - interval '1 minute'")
-        await self.db.execute("UPDATE workflow_attempts SET finished_at = now() - interval '25 hours'")
+        await self.db.execute(
+            "UPDATE workflow_attempts SET finished_at = now() - interval '25 hours'"
+        )
         stale = await snapshot(self.db)
         self.assertFalse(stale["worker_up"])
         self.assertEqual(stale["steps"], [])
@@ -227,7 +257,9 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         await workflow.process_one(self.other)
         done = await workflow.get_run(self.db, self.key)
         self.assertEqual(done.results.health, waiting.results.health)
-        self.assertEqual((done.status, done.attempts, done.consecutive_failures), ("completed", 3, 0))
+        self.assertEqual(
+            (done.status, done.attempts, done.consecutive_failures), ("completed", 3, 0)
+        )
 
     async def test_retry_limit(self):
         with self.assertLogs(workflow.logger, level="ERROR"):
@@ -250,24 +282,33 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             await read_project(self.db, self.token)
         self.assertEqual(denied.exception.status_code, 403)
         for name in ("first", "other"):
-            cursor = await self.db.execute("""
+            cursor = await self.db.execute(
+                """
                 WITH org AS (INSERT INTO organizations (name) VALUES (%s) RETURNING id)
                 INSERT INTO projects (organization_id, project_key)
                 SELECT id, 'ENG' FROM org RETURNING id
-            """, (name,))
+            """,
+                (name,),
+            )
             project = (await cursor.fetchone())[0]
             if name == "first":
-                await self.db.execute("""
+                await self.db.execute(
+                    """
                     UPDATE review_credentials SET role='viewer', project_scope=%s WHERE token_digest=%s
-                """, (f"jira:{project}", digest(self.token)))
+                """,
+                    (f"jira:{project}", digest(self.token)),
+                )
                 with self.assertRaises(HTTPException) as waiting:
                     await read_project(self.db, self.token)
                 self.assertEqual(waiting.exception.status_code, 409)
             await self.db.execute("INSERT INTO jira_sync_state VALUES (%s, now())", (project,))
-            await self.db.execute("""
+            await self.db.execute(
+                """
                 INSERT INTO issues (project_id, issue_key, summary, status, updated_at)
                 VALUES (%s, 'ENG-1', %s, 'Open', now()), (%s, 'ENG-2', 'Test', 'Done', now())
-            """, (project, name, project))
+            """,
+                (project, name, project),
+            )
         result = await read_project(self.db, self.token, "FiRsT", "Open")
         self.assertEqual(result.statuses, {"Open": 1, "Done": 1})
         self.assertEqual((result.matches, result.issues[0].summary), (1, "first"))
@@ -281,25 +322,38 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.key = uuid4()
         self.token = str(uuid4())
         self.actor = str(uuid4())
-        await self.db.execute("""
+        await self.db.execute(
+            """
             INSERT INTO review_credentials (token_digest, actor, role, project_scope, expires_at)
             VALUES (%s, %s, 'approver', %s, now() + interval '1 hour')
-        """, (digest(self.token), self.actor, SCOPE))
-        await workflow.create_run(self.db, self.key, workflow.Snapshot(
-            as_of=AS_OF, sprint_end=SPRINT_END, sprint=_snapshot(demo_reader(), "active"),
-            history=_snapshot(demo_reader(), "closed"),
-        ))
+        """,
+            (digest(self.token), self.actor, SCOPE),
+        )
+        await workflow.create_run(
+            self.db,
+            self.key,
+            workflow.Snapshot(
+                as_of=AS_OF,
+                sprint_end=SPRINT_END,
+                sprint=_snapshot(demo_reader(), "active"),
+                history=_snapshot(demo_reader(), "closed"),
+            ),
+        )
 
     async def test_permissions(self):
         for role, scope, valid, status in [
-            ("viewer", SCOPE, True, 403), ("approver", "other:ENG", True, 403),
+            ("viewer", SCOPE, True, 403),
+            ("approver", "other:ENG", True, 403),
             ("approver", SCOPE, False, 401),
         ]:
-            await self.db.execute("""
+            await self.db.execute(
+                """
                 UPDATE review_credentials SET role = %s, project_scope = %s,
                     expires_at = CASE WHEN %s THEN now() + interval '1 hour' ELSE now() END
                 WHERE token_digest = %s
-            """, (role, scope, valid, digest(self.token)))
+            """,
+                (role, scope, valid, digest(self.token)),
+            )
             with self.assertRaises(HTTPException) as denied:
                 await authorize(self.db, self.token, write=True)
             self.assertEqual(denied.exception.status_code, status)
@@ -309,8 +363,12 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_bound_decisions(self):
         run = await workflow.resume(self.db, self.key)
         for move, outcome in zip(run.results.balance.moves, ("approved", "rejected")):
-            body = Decision(current_owner=move.current_owner, proposed_owner=move.proposed_owner,
-                            decision=outcome, reason="Synthetic review")
+            body = Decision(
+                current_owner=move.current_owner,
+                proposed_owner=move.proposed_owner,
+                decision=outcome,
+                reason="Synthetic review",
+            )
             args = self.db, self.token, self.key, move.issue_key
             with self.assertRaises(HTTPException) as mismatch:
                 await record(*args, body.model_copy(update={"proposed_owner": "other"}))
@@ -320,7 +378,10 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException) as duplicate:
                 await record(*args, body)
             self.assertEqual(duplicate.exception.status_code, 409)
-        for statement in ("UPDATE review_events SET reason = 'changed'", "DELETE FROM review_events"):
+        for statement in (
+            "UPDATE review_events SET reason = 'changed'",
+            "DELETE FROM review_events",
+        ):
             with self.assertRaises(psycopg.errors.RaiseException):
                 async with self.db.transaction():
                     await self.db.execute(statement + " WHERE run_id = %s", (self.key,))
