@@ -19,6 +19,31 @@ services:
       interval: 3s
       timeout: 3s
       retries: 15
+  migrate:
+    <<: *app-security
+    build: .
+    command: ["python", "-m", "app.provision"]
+    environment:
+      DATABASE_URL: postgresql://guardian@db:5432/guardian
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD in .env}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?Set WORKER_DB_PASSWORD in .env}
+      SYNC_DB_PASSWORD: ${SYNC_DB_PASSWORD:?Set SYNC_DB_PASSWORD in .env}
+      REVIEWER_DB_PASSWORD: ${REVIEWER_DB_PASSWORD:?Set REVIEWER_DB_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+  reviewer:
+    <<: *app-security
+    profiles: ["admin"]
+    build: .
+    entrypoint: ["python", "-m", "app.reviewer"]
+    environment:
+      DATABASE_URL: postgresql://guardian_reviewer@db:5432/guardian
+      PGPASSWORD: ${REVIEWER_DB_PASSWORD:?Set REVIEWER_DB_PASSWORD in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
   api:
     <<: *app-security
     build: .
@@ -29,23 +54,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    command: ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --no-proxy-headers --no-server-header --limit-concurrency 100"]
     environment:
-      DATABASE_URL: postgresql://guardian@db:5432/guardian
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: postgresql://guardian_api@db:5432/guardian
+      PGPASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD in .env}
+      EXTRA_ALLOWED_HOSTS: ${EXTRA_ALLOWED_HOSTS:-}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_WAITING: ${DB_MAX_WAITING:-20}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-3}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
   worker:
     <<: *app-security
     build: .
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://guardian@db:5432/guardian
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: postgresql://guardian_worker@db:5432/guardian
+      PGPASSWORD: ${WORKER_DB_PASSWORD:?Set WORKER_DB_PASSWORD in .env}
     depends_on:
       api:
         condition: service_healthy
@@ -55,8 +83,8 @@ services:
     build: .
     command: ["python", "-m", "app.sync"]
     environment:
-      DATABASE_URL: postgresql://guardian@db:5432/guardian
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: postgresql://guardian_sync@db:5432/guardian
+      PGPASSWORD: ${SYNC_DB_PASSWORD:?Set SYNC_DB_PASSWORD in .env}
       JIRA_CLOUD_ID: ${JIRA_CLOUD_ID:-}
       JIRA_PROJECT_KEY: ${JIRA_PROJECT_KEY:-}
       JIRA_EMAIL: ${JIRA_EMAIL:-}

@@ -42,10 +42,9 @@ async def read_project(
     cursor = await db.execute(
         """
         SELECT c.project_scope, p.id, p.project_key, s.synced_through
-        FROM review_credentials c
+        FROM active_credential(%s) c
         LEFT JOIN projects p ON c.project_scope = 'jira:' || p.id::text
         LEFT JOIN jira_sync_state s ON p.id = s.project_id
-        WHERE c.token_digest = %s AND c.expires_at > now()
     """,
         (digest(token),),
     )

@@ -2,11 +2,12 @@
 
 import argparse
 import hashlib
-import os
 import secrets
 from uuid import UUID
 
 import psycopg
+
+from app.settings import database_url
 
 SCOPE = "demo:ENG"
 OPERATIONS = "operations"
@@ -30,7 +31,7 @@ def main() -> None:
         parser.error("Monitoring access is read-only")
     scope = OPERATIONS if args.operations else SCOPE
     token = secrets.token_urlsafe(32)
-    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+    with psycopg.connect(database_url()) as db:
         if args.project_id:
             if args.role == "approver":
                 parser.error("Synced Jira projects are read-only")

@@ -1,4 +1,4 @@
-"""Run inside the API container against PostgreSQL."""
+"""Run inside the migration container against PostgreSQL."""
 
 import asyncio
 import os
@@ -22,6 +22,7 @@ from app.operations import snapshot
 from app.reviewer import SCOPE, digest
 from app.reviews import Decision, authorize, record
 from app.sync import synchronize
+from app.telemetry import logger
 
 
 class MigrationTests(unittest.TestCase):
@@ -147,7 +148,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(runs[0].results.balance.moves)
 
     async def test_retry_preserves_snapshot(self):
-        with self.assertLogs(workflow.logger, level="ERROR"):
+        with self.assertLogs(logger, level="ERROR"):
             with patch.object(workflow, "execute_step", side_effect=RuntimeError("test")):
                 failed = await workflow.resume(self.db, self.run_id)
         self.assertEqual((failed.status, failed.next_step), ("failed", "health"))
@@ -228,7 +229,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before["steps"], [])
         await self.db.execute("INSERT INTO worker_heartbeat VALUES ('queue', now())")
         await workflow.process_one(self.db)
-        with self.assertLogs(workflow.logger, level="ERROR") as captured:
+        with self.assertLogs(logger, level="ERROR") as captured:
             with patch.object(workflow, "execute_step", side_effect=ValueError("secret-text")):
                 await workflow.process_one(self.db)
         self.assertNotIn("secret-text", str(captured.output))
@@ -246,7 +247,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_retry_from_checkpoint(self):
         await workflow.process_one(self.db)
-        with self.assertLogs(workflow.logger, level="ERROR"):
+        with self.assertLogs(logger, level="ERROR"):
             with patch.object(workflow, "execute_step", side_effect=RuntimeError):
                 await workflow.process_one(self.db)
         waiting = await workflow.get_run(self.db, self.key)
@@ -262,7 +263,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_retry_limit(self):
-        with self.assertLogs(workflow.logger, level="ERROR"):
+        with self.assertLogs(logger, level="ERROR"):
             with patch.object(workflow, "execute_step", side_effect=RuntimeError):
                 for attempt in range(3):
                     await self.make_due()

@@ -1,10 +1,11 @@
 """Apply ordered PostgreSQL migrations in one transaction."""
 
-import os
 from hashlib import sha256
 from pathlib import Path
 
 import psycopg
+
+from app.settings import database_url
 
 MIGRATIONS = Path(__file__).with_name("migrations")
 
@@ -44,5 +45,5 @@ def migrate(conn: psycopg.Connection, directory: Path = MIGRATIONS) -> None:
 
 
 if __name__ == "__main__":
-    with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+    with psycopg.connect(database_url()) as connection:
         migrate(connection)

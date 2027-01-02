@@ -43,8 +43,7 @@ async def authorize(
 ) -> str:
     cursor = await db.execute(
         """
-        SELECT actor, project_scope, role FROM review_credentials
-        WHERE token_digest = %s AND expires_at > clock_timestamp() FOR SHARE
+        SELECT actor, project_scope, role FROM active_credential(%s)
     """,
         (digest(token),),
     )

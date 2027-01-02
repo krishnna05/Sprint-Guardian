@@ -628,6 +628,7 @@ dev = [
     { name = "mypy" },
     { name = "pre-commit" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -650,6 +651,7 @@ dev = [
     { name = "mypy" },
     { name = "pre-commit" },
     { name = "pytest", specifier = "==9.2.0" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 

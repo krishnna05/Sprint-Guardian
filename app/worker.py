@@ -1,12 +1,12 @@
 """Run with python -m app.worker. Each replica owns one database connection."""
 
 import asyncio
-import os
 from time import monotonic
 
 import psycopg
 
 from app.core.orchestrator import process_one
+from app.settings import database_url
 from app.telemetry import event
 
 
@@ -14,7 +14,7 @@ async def main() -> None:
     while True:
         try:
             async with await psycopg.AsyncConnection.connect(
-                os.environ["DATABASE_URL"],
+                database_url(),
                 connect_timeout=5,
                 autocommit=True,
                 options="-c idle_in_transaction_session_timeout=60000",

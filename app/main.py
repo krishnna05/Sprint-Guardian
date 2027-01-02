@@ -14,13 +14,14 @@ from app.guardrails import Guardrails
 from app.jira_dashboard import router as jira_router
 from app.operations import router as operations_router
 from app.reviews import router as review_router
+from app.settings import allowed_hosts
 from app.telemetry import RequestMetrics, event
 from app.workflows import router as workflow_router
 
 app = FastAPI(title="Sprint Guardian", lifespan=lifespan)
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=["localhost", "127.0.0.1", "testserver"],
+    allowed_hosts=allowed_hosts(),
     www_redirect=False,
 )
 app.add_middleware(Guardrails)

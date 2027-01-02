@@ -2,7 +2,6 @@
 
 import argparse
 import math
-import os
 from uuid import UUID
 
 import httpx
@@ -10,6 +9,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.integrations.jira_cloud import pages
+from app.settings import JiraSettings, database_url
 
 
 def synchronize(db, client, cloud: UUID, project: str, points_field="", full=False) -> int:
@@ -86,20 +86,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full", action="store_true")
     args = parser.parse_args()
-    for key in ("JIRA_CLOUD_ID", "JIRA_PROJECT_KEY", "JIRA_EMAIL", "JIRA_API_TOKEN"):
-        if not os.getenv(key):
-            parser.error(f"Missing {key}")
-    cloud = UUID(os.environ["JIRA_CLOUD_ID"])
-    auth = (os.environ["JIRA_EMAIL"], os.environ["JIRA_API_TOKEN"])
+    try:
+        settings = JiraSettings.load()
+    except ValueError as exc:
+        parser.error(str(exc))
+    cloud = settings.cloud
+    auth = (settings.email, settings.token)
     try:
         with httpx.Client(auth=auth, timeout=20, follow_redirects=False) as client:
-            with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+            with psycopg.connect(database_url()) as db:
                 count = synchronize(
                     db,
                     client,
                     cloud,
-                    os.environ["JIRA_PROJECT_KEY"],
-                    os.getenv("JIRA_POINTS_FIELD", ""),
+                    settings.project,
+                    settings.points_field,
                     args.full,
                 )
                 project_row = db.execute(
@@ -107,7 +108,7 @@ def main():
                     SELECT p.id FROM projects p JOIN organizations o ON o.id = p.organization_id
                     WHERE o.jira_cloud_id = %s AND p.project_key = %s
                 """,
-                    (cloud, os.environ["JIRA_PROJECT_KEY"]),
+                    (cloud, settings.project),
                 ).fetchone()
                 if project_row is None:
                     raise RuntimeError("Synced project no longer exists")

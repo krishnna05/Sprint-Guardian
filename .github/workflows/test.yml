@@ -9,6 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only
+      API_DB_PASSWORD: ci-api
+      WORKER_DB_PASSWORD: ci-worker
+      SYNC_DB_PASSWORD: ci-sync
+      REVIEWER_DB_PASSWORD: ci-reviewer
     steps:
       - uses: actions/checkout@v4
       - name: Check for tracked files excluded by .gitignore
@@ -31,11 +35,12 @@ jobs:
       - run: bash tests/runner_checks.sh
       - run: docker compose up --build --wait
       - run: curl --fail --retry 5 --retry-connrefused http://127.0.0.1:8000/health/ready
-      - run: docker compose exec -T api python - < tests/postgres_checks.py
+      - run: docker compose run --rm --no-deps -T migrate python - < tests/postgres_checks.py
+      - run: docker compose run --rm --no-deps -T migrate python - < tests/role_checks.py
       - name: Verify background worker
         run: |
           url=http://127.0.0.1:8000/demo/runs
-          token=$(docker compose exec -T api python -m app.reviewer ci approver)
+          token=$(docker compose run --rm --no-deps -T reviewer ci approver)
           echo "::add-mask::$token"
           auth="Authorization: Bearer $token"
           id=$(curl -fsS -H "$auth" -X POST "$url/queue" | jq -er .id)
