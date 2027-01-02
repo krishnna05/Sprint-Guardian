@@ -9,6 +9,7 @@ from uuid import UUID
 import psycopg
 
 SCOPE = "demo:ENG"
+OPERATIONS = "operations"
 
 
 def digest(token: str) -> bytes:
@@ -19,11 +20,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("actor")
     parser.add_argument("role", choices=["viewer", "approver", "revoke"])
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--operations", action="store_true", help="Monitoring access only")
+    group.add_argument(
         "--project-id", type=UUID, help="Synced project UUID for Jira dashboard access"
     )
     args = parser.parse_args()
-    scope = SCOPE
+    if args.operations and args.role == "approver":
+        parser.error("Monitoring access is read-only")
+    scope = OPERATIONS if args.operations else SCOPE
     token = secrets.token_urlsafe(32)
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
         if args.project_id:

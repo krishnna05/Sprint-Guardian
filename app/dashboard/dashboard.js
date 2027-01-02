@@ -6,7 +6,7 @@ const titles = {overview:"Sprint overview", risks:"Delivery risks", workload:"Te
 let health, issues = {}, page = 0, view, busy = false;
 
 async function api(path, options = {}) {
-  const response = await fetch("/demo/" + path, {cache:"no-store", ...options});
+  const response = await fetch("/demo/" + path, {cache:"no-store", redirect:"error", ...options});
   const data = await response.json();
   if (!response.ok) throw Error(typeof data.detail === "string" ? data.detail : "Check the request details.");
   return data;
@@ -227,13 +227,17 @@ $("run").value = localStorage.getItem("demoRun") || "";
 $("run").oninput = signOut;
 $("clear").onclick = signOut;
 $("create").onclick = ()=>{
+  if (busy) return;
+  const token = $("token").value.trim() || credential;
   signOut();
   reviewTask(async version=>{
-    const run = await api("runs",{method:"POST"});
+    if (!token) throw Error("Enter an approver token to save a run.");
+    const run = await api("runs",{method:"POST",headers:{Authorization:"Bearer "+token}});
     if (version !== generation) return;
+    credential = token;
     $("run").value = run.id;
     localStorage.setItem("demoRun",run.id);
-    $("message").textContent = run.status==="completed" ? "Run saved. Enter your reviewer token." : "Run incomplete. Check workflow status.";
+    $("message").textContent = run.status==="completed" ? "Run saved. Open the inbox to review it." : "Run incomplete. Check workflow status.";
   });
 };
 $("openReview").onsubmit = event=>{

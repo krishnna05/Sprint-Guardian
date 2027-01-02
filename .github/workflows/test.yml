@@ -28,15 +28,19 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy
       - run: uv run --locked python -m pytest -q
+      - run: bash tests/runner_checks.sh
       - run: docker compose up --build --wait
       - run: curl --fail --retry 5 --retry-connrefused http://127.0.0.1:8000/health/ready
       - run: docker compose exec -T api python - < tests/postgres_checks.py
       - name: Verify background worker
         run: |
           url=http://127.0.0.1:8000/demo/runs
-          id=$(curl -fsS -X POST "$url/queue" | jq -er .id)
+          token=$(docker compose exec -T api python -m app.reviewer ci approver)
+          echo "::add-mask::$token"
+          auth="Authorization: Bearer $token"
+          id=$(curl -fsS -H "$auth" -X POST "$url/queue" | jq -er .id)
           for attempt in {1..20}; do
-            result=$(curl -fsS "$url/$id")
+            result=$(curl -fsS -H "$auth" "$url/$id")
             if jq -e '.status == "completed" and .attempts == 2' <<< "$result"; then
               exit 0
             fi

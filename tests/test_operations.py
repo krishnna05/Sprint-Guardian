@@ -49,6 +49,6 @@ def test_unavailable_database(monkeypatch):
         context.__aenter__.side_effect = OperationalError("secret-text")
         monkeypatch.setattr(app.state.pool, "connection", lambda: context)
         for path in ("/metrics", "/operations/summary"):
-            response = client.get(path)
+            response = client.get(path, headers={"Authorization": "Bearer test"})
             assert response.status_code == 503
             assert "secret-text" not in response.text

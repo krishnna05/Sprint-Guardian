@@ -14,13 +14,31 @@ function card(title, value, detail, alert = false) {
   return node;
 }
 
+let token = "", session = 0;
+function disconnect(message) {
+  session++;
+  token = get("token").value = "";
+  get("access").hidden = false;
+  get("logout").hidden = true;
+  get("reload").disabled = true;
+  rows.replaceChildren();
+  get("metrics").replaceChildren();
+  get("empty").textContent = "";
+  get("status").textContent = message;
+}
+
 async function refresh() {
-  if (get("reload").disabled) return;
+  const current = session;
+  if (!token || get("reload").disabled) return;
   get("reload").disabled = true;
   try {
-    const response = await fetch("/operations/summary", {cache:"no-store", signal:AbortSignal.timeout(8000)});
+    const response = await fetch("/operations/summary", {
+      headers: {Authorization:"Bearer " + token}, redirect:"error", cache:"no-store", signal:AbortSignal.timeout(8000)});
+    if (current !== session) return;
+    if ([401,403].includes(response.status)) return disconnect("Enter a valid monitoring token.");
     if (!response.ok) throw Error();
     const data = await response.json();
+    if (current !== session) return;
     const heartbeat = data.heartbeat_seconds === null ? "No heartbeat yet" :
       "Last heartbeat " + data.heartbeat_seconds + "s ago";
     get("metrics").replaceChildren(
@@ -38,15 +56,28 @@ async function refresh() {
     get("empty").textContent = data.steps.length ? "" : "No recorded steps in the last 24 hours.";
     get("status").textContent = "Updated " + new Date(data.sampled_at).toLocaleTimeString() + " · Refreshes every 15 seconds";
   } catch {
+    if (current !== session) return;
     rows.replaceChildren();
     get("metrics").replaceChildren();
     get("empty").textContent = "";
     get("status").textContent = "Monitoring unavailable. Retrying in 15 seconds.";
   } finally {
-    get("reload").disabled = false;
+    if (current === session) get("reload").disabled = false;
   }
 }
 
 get("reload").onclick = refresh;
+get("access").onsubmit = event=>{
+  event.preventDefault();
+  token = get("token").value.trim();
+  get("token").value = "";
+  if (!token) return;
+  get("access").hidden = true;
+  get("logout").hidden = false;
+  get("reload").disabled = false;
+  get("status").textContent = "Checking services…";
+  refresh();
+};
+get("logout").onclick = ()=>disconnect("Signed out.");
+window.addEventListener("pagehide", ()=>disconnect("Signed out."));
 setInterval(refresh, 15000);
-refresh();

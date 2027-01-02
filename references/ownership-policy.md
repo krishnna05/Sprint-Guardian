@@ -51,12 +51,8 @@ Negative signals:
 
 ## Approval Checkpoint
 
-Owner recommendations are allowed in dry-run. Assignee changes require explicit human approval.
-
-- Without `approved-by`, owner recommendations that would change Jira are always `PENDING APPROVAL`.
-- With `approved-by`, apply only medium or high confidence changes with no hard blocker.
-- Low-confidence, outside-map, or capacity-breaking changes need explicit issue-to-owner approval.
-- Record applied approvals in the automation output and approval log when the runner supplies approval metadata.
+Keep every proposed change pending human review. This tool never writes to Jira.
+A reviewer can record a decision on a saved demo run only.
 
 ## Approval Item
 
@@ -70,13 +66,4 @@ Confidence: medium
 Reason: component match, matching skill, capacity available
 Risk: acceptance criteria needs cleanup
 Authority needed: configured assigning authority
-```
-
-Use this shape after approval:
-
-```text
-APPROVED: ISSUE-123
-Approved by: Team Lead
-Applied: assignee changed to proposed.owner@example.com
-Reason: strong component ownership and available WIP
 ```

@@ -38,7 +38,9 @@ class Review(BaseModel):
     history: list[Event]
 
 
-async def authorize(db: AsyncConnection, token: str, *, write: bool) -> str:
+async def authorize(
+    db: AsyncConnection, token: str, *, write: bool, required_scope: str = SCOPE
+) -> str:
     cursor = await db.execute(
         """
         SELECT actor, project_scope, role FROM review_credentials
@@ -52,7 +54,7 @@ async def authorize(db: AsyncConnection, token: str, *, write: bool) -> str:
             401, "Invalid or expired credential", headers={"WWW-Authenticate": "Bearer"}
         )
     actor, scope, role = row
-    if scope != SCOPE or (write and role != "approver"):
+    if scope != required_scope or role not in ({"approver"} if write else {"viewer", "approver"}):
         raise HTTPException(403, "Insufficient project permissions")
     return actor
 

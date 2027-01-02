@@ -38,8 +38,16 @@ def check(page):
             route.fulfill(json={"pending": [] if events else [move], "history": events})
 
     page.route("**/demo/runs/**/reviews**", mock_review)
-    page.locator("#run").fill("00000000-0000-4000-8000-000000000001")
+
+    def save_run(route):
+        assert route.request.headers["authorization"] == "Bearer test-only"
+        route.fulfill(json={"id": "00000000-0000-4000-8000-000000000001", "status": "completed"})
+
+    page.route("**/demo/runs", save_run)
     page.locator("#token").fill("test-only")
+    page.locator("#create").click()
+    expect(page.locator("#message")).to_contain_text("Run saved")
+    expect(page.locator("#token")).to_have_value("")
     page.get_by_text("Open inbox").click()
     page.locator("#inbox button").click()
     page.locator("#reason").fill("<b>Capacity checked</b>")
@@ -79,7 +87,26 @@ def check(page):
     expect(page.locator("#jiraStatus")).to_have_value("Open")
     page.locator("#disconnect").click()
     expect(page.locator("#tickets")).to_be_empty()
+
+    def monitor(route):
+        assert route.request.headers["authorization"] == "Bearer test-monitor"
+        route.fulfill(
+            json={
+                "worker_up": True,
+                "heartbeat_seconds": 1,
+                "due": 0,
+                "oldest_seconds": 0,
+                "delayed": 0,
+                "failed_runs": 0,
+                "steps": [],
+                "sampled_at": "2026-06-10T12:00:00Z",
+            }
+        )
+
+    page.route("**/operations/summary", monitor)
     page.get_by_text("Operations ↗").click()
+    page.locator("#token").fill("test-monitor")
+    page.get_by_text("Connect", exact=True).click()
     expect(page.locator("#metrics article")).to_have_count(4)
     expect(page.locator("#status")).to_contain_text("Updated")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -87,6 +114,8 @@ def check(page):
     page.locator("#reload").click()
     expect(page.locator("#status")).to_contain_text("unavailable")
     expect(page.locator("#metrics")).to_be_empty()
+    page.locator("#logout").click()
+    expect(page.locator("#token")).to_have_value("")
     assert not errors, errors
 
 

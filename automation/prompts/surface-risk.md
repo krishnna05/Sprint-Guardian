@@ -10,7 +10,6 @@ Required behavior:
 - Explain impact and likely cause.
 - Recommend the next action and owner; changing the owner requires explicit human approval.
 - Keep owner changes under approval rules.
-- In apply mode, do not perform assignee changes unless approved-by is present.
 
 Response requirements:
 
@@ -18,3 +17,5 @@ Response requirements:
 - Order findings by severity.
 - Include impact, owner/proposed owner, and next action.
 - End with decisions needed.
+
+Report proposed changes only. Never modify Jira.

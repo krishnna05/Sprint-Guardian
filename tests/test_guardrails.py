@@ -116,7 +116,10 @@ def test_database_backpressure(monkeypatch, exception):
         connection = AsyncMock()
         connection.__aenter__.side_effect = exception("private connection details")
         monkeypatch.setattr(app.state.pool, "connection", lambda: connection)
-        response = client.get("/demo/runs/00000000-0000-4000-8000-000000000001")
+        response = client.get(
+            "/demo/runs/00000000-0000-4000-8000-000000000001",
+            headers={"Authorization": "Bearer test"},
+        )
         assert response.status_code == 503
         assert response.headers["Retry-After"] == "3"
         assert "private" not in response.text

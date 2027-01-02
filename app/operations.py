@@ -5,6 +5,8 @@ from prometheus_client import CollectorRegistry, Gauge, generate_latest
 from psycopg import Error
 from psycopg.rows import dict_row
 
+from app.reviewer import OPERATIONS
+from app.reviews import Bearer, authorize
 from app.telemetry import registry
 
 router = APIRouter(tags=["Operations"])
@@ -39,9 +41,10 @@ async def snapshot(db):
         return data
 
 
-async def report(request: Request):
+async def report(request: Request, credentials: Bearer):
     try:
         async with request.app.state.pool.connection() as db:
+            await authorize(db, credentials.credentials, write=False, required_scope=OPERATIONS)
             return await snapshot(db)
     except Error as exc:
         raise HTTPException(
@@ -50,9 +53,9 @@ async def report(request: Request):
 
 
 @router.get("/operations/summary")
-async def summary(request: Request, response: Response):
+async def summary(request: Request, response: Response, credentials: Bearer):
     response.headers["Cache-Control"] = "no-store"
-    return await report(request)
+    return await report(request, credentials)
 
 
 def export(data):
@@ -80,5 +83,7 @@ def export(data):
 
 
 @router.get("/metrics", response_class=Response)
-async def metrics(request: Request):
-    return Response(export(await report(request)), media_type="text/plain; version=0.0.4")
+async def metrics(request: Request, credentials: Bearer):
+    return Response(
+        export(await report(request, credentials)), media_type="text/plain; version=0.0.4"
+    )

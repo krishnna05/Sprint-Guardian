@@ -86,7 +86,9 @@ class Guardrails:
         write = scope["method"] not in {"GET", "HEAD", "OPTIONS"}
         if path not in {"/health/live", "/health/ready"} or write:
             peer = (scope.get("client") or ("unknown",))[0]
-            protected = path.startswith("/jira/") or "/reviews" in path
+            protected = (
+                path.startswith(("/jira/", "/demo/runs", "/operations/")) or path == "/metrics"
+            )
             group = "protected" if protected else "read"
             if write:
                 group = "write"
