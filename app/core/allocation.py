@@ -48,7 +48,9 @@ def plan_sprint(
     """Roster includes all work. Profiles supply issue-specific ownership signals."""
     if len({i.key for i in issues}) != len(issues):
         raise ValueError("Duplicate sprint issue")
-    if len({i.sprint_id for i in issues}) > 1 or any(i.scope != "active" for i in issues):
+    if len({i.sprint_id for i in issues}) > 1 or any(
+        i.scope != "active" or i.sprint_id is None for i in issues
+    ):
         raise ValueError("Expected one active sprint")
     members = {c.account_id: c for c in roster}
     if len(members) != len(roster):
@@ -61,7 +63,7 @@ def plan_sprint(
     # Relieve WIP first, then excess points, then fill unowned work by priority.
     def order(issue: Issue):
         phase = 2 if not issue.assignee_id else int(issue.status == "To Do")
-        priority = {"High": 0, "Medium": 1, "Low": 2}.get(issue.priority, 3)
+        priority = {"High": 0, "Medium": 1, "Low": 2}.get(issue.priority or "", 3)
         return phase, priority, -(issue.story_points or 0), issue.key
 
     for issue in sorted(issues, key=order):

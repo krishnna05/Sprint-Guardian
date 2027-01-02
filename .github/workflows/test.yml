@@ -37,10 +37,16 @@ jobs:
       - run: curl --fail --retry 5 --retry-connrefused http://127.0.0.1:8000/health/ready
       - run: docker compose run --rm --no-deps -T migrate python - < tests/postgres_checks.py
       - run: docker compose run --rm --no-deps -T migrate python - < tests/role_checks.py
+      - name: Build reviewer before capturing its output
+        run: docker compose build reviewer
       - name: Verify background worker
         run: |
           url=http://127.0.0.1:8000/demo/runs
-          token=$(docker compose run --rm --no-deps -T reviewer ci approver)
+          token=$(docker compose run --rm --no-deps -T reviewer ci approver | tail -n 1)
+          if [[ ! "$token" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+            echo "::error::Reviewer did not return a single 32-byte URL-safe token"
+            exit 1
+          fi
           echo "::add-mask::$token"
           auth="Authorization: Bearer $token"
           id=$(curl -fsS -H "$auth" -X POST "$url/queue" | jq -er .id)

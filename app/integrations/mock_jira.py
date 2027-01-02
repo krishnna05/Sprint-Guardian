@@ -82,7 +82,7 @@ def _generate():
         yield Issue(
             key=f"ENG-{index + 1}",
             summary=f"{component}: {task} {feature}",
-            component=component,
+            components=(component,),
             priority=rng.choice(("High", "Medium", "Low")),
             status=status,
             assignee_id=owner,

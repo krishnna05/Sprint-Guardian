@@ -7,17 +7,28 @@ from collections.abc import Iterator
 from uuid import UUID
 
 import httpx
-from pydantic import AwareDatetime, BaseModel, Field
+
+from app.integrations.jira import Issue
 
 
-class Ticket(BaseModel):
-    key: str
-    summary: str
-    status: str
-    owner: str | None
-    updated: AwareDatetime
-    points: float | None = Field(ge=0, allow_inf_nan=False)
-    metadata: dict
+def normalize(item: dict, project: str, points_field: str = "") -> Issue:
+    """Convert a project search result without guessing sprint or assignment details."""
+    raw = item["fields"]
+    if raw["project"]["key"] != project or not item["key"].startswith(project + "-"):
+        raise ValueError("Unexpected project in response")
+    return Issue(
+        key=item["key"],
+        summary=raw["summary"],
+        status=raw["status"]["name"],
+        assignee_id=(raw.get("assignee") or {}).get("accountId"),
+        updated_at=raw["updated"],
+        story_points=raw.get(points_field) if points_field else None,
+        priority=(raw.get("priority") or {}).get("name"),
+        components=tuple(c["name"] for c in raw.get("components") or ()),
+        labels=raw.get("labels") or (),
+        due_date=raw.get("duedate"),
+        source_fields={k: raw.get(k) for k in ("priority", "components", "labels", "duedate")},
+    )
 
 
 def fetch(client: httpx.Client, url: str, params: dict) -> dict:
@@ -42,7 +53,7 @@ def fetch(client: httpx.Client, url: str, params: dict) -> dict:
 
 def pages(
     client: httpx.Client, cloud: UUID, project: str, minutes: int | None, points_field: str = ""
-) -> Iterator[list[Ticket]]:
+) -> Iterator[list[Issue]]:
     if not re.fullmatch(r"[A-Z][A-Z0-9_]*", project):
         raise ValueError("Invalid Jira project key")
     fields = [
@@ -72,25 +83,7 @@ def pages(
     seen = set()
     while True:
         data = fetch(client, url, params)
-        batch = []
-        for item in data["issues"]:
-            raw = item["fields"]
-            if raw["project"]["key"] != project or not item["key"].startswith(project + "-"):
-                raise ValueError("Unexpected project in response")
-            batch.append(
-                Ticket(
-                    key=item["key"],
-                    summary=raw["summary"],
-                    status=raw["status"]["name"],
-                    owner=(raw.get("assignee") or {}).get("accountId"),
-                    updated=raw["updated"],
-                    points=raw.get(points_field) if points_field else None,
-                    metadata={
-                        k: raw.get(k) for k in ("priority", "components", "labels", "duedate")
-                    },
-                )
-            )
-        yield batch
+        yield [normalize(item, project, points_field) for item in data["issues"]]
         token = data.get("nextPageToken")
         if not token and data.get("isLast", True) is True:
             return

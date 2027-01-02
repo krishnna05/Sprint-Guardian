@@ -61,10 +61,10 @@ def synchronize(db, client, cloud: UUID, project: str, points_field="", full=Fal
                         t.key,
                         t.summary,
                         t.status,
-                        t.owner,
-                        t.points,
-                        t.updated,
-                        Jsonb(t.metadata),
+                        t.assignee_id,
+                        t.story_points,
+                        t.updated_at,
+                        Jsonb(t.source_fields),
                     )
                     for t in batch
                 ],

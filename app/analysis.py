@@ -57,7 +57,7 @@ def context_for(key: str) -> dict:
         blocked=bool(issue.blocked_by),
     )
     return {
-        "issue": issue.model_dump(mode="json"),
+        "issue": issue.model_dump(mode="json", exclude={"components", "labels"}),
         "as_of": AS_OF.isoformat(),
         "risks": [asdict(risk) for risk in finding.risks],
         "proposed_owner": owner.proposed_owner,

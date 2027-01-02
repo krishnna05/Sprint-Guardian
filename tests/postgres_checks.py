@@ -42,6 +42,9 @@ class MigrationTests(unittest.TestCase):
                 "status": {"name": "Open"},
                 "updated": f"2026-06-0{day}T00:00:00Z",
                 "summary": f"Day {day}",
+                "components": [{"id": "17", "name": "Search"}],
+                "assignee": {"accountId": "demo-user"},
+                "customfield_42": 2.5,
             }
             return httpx.Response(200, json={"issues": [{"key": key, "fields": fields}], **extra})
 
@@ -55,7 +58,12 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(synchronize(self.db, client, cloud, "ENG"), 2)
             self.assertNotIn("updated >=", queries[-1])
             responses.append(page("ENG-2", 3))
-            synchronize(self.db, client, cloud, "ENG")
+            synchronize(self.db, client, cloud, "ENG", "customfield_42")
+            stored = self.db.execute("""
+                SELECT assignee_id, story_points, custom_fields->'components'
+                FROM issues WHERE issue_key = 'ENG-2'
+            """).fetchone()
+            self.assertEqual(stored, ("demo-user", 2.5, [{"id": "17", "name": "Search"}]))
             self.assertIn("updated >=", queries[-1])
             rows = self.db.execute("SELECT summary FROM issues ORDER BY issue_key").fetchall()
             self.assertEqual(rows, [("Day 2",), ("Day 3",)])
